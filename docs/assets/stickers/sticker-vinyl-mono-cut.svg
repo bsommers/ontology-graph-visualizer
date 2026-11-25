@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <!-- Solid vinyl plotter cut paths -->
+  </defs>
+  <polygon points="300.0,97.0 475.8,198.5 475.8,401.5 300.0,503.0 124.2,401.5 124.2,198.5" fill="none" stroke="#0f172a" stroke-width="13.2" stroke-linejoin="round" />
+  <polygon points="383.7,155.1 467.3,300.0 383.7,444.9 216.3,444.9 132.7,300.0 216.3,155.1" fill="none" stroke="#0f172a" stroke-width="3.8" stroke-dasharray="9.4 7.5" opacity="0.55" />
+  <line x1="300.0" y1="219.2" x2="300.0" y2="380.8" stroke="#0f172a" stroke-width="7.5" stroke-linecap="round"  />
+  <path d="M 269.7 226.7 C 248.1 281.2, 325.9 318.8, 276.2 373.3" fill="none" stroke="#0f172a" stroke-width="5.2" opacity="0.82" />
+  <path d="M 330.3 226.7 C 351.9 281.2, 274.1 318.8, 323.8 373.3" fill="none" stroke="#0f172a" stroke-width="5.2" opacity="0.82" />
+  <polygon points="300.0,194.7 405.3,226.7 300.0,258.6 194.7,226.7" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="11.3" stroke-linejoin="round"  />
+  <circle cx="247.4" cy="226.7" r="8.9" fill="#0f172a" />
+  <circle cx="300.0" cy="226.7" r="8.9" fill="#0f172a" />
+  <circle cx="352.6" cy="226.7" r="8.9" fill="#0f172a" />
+  <polygon points="300.0,243.6 405.3,275.6 300.0,307.5 194.7,275.6" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="11.3" stroke-linejoin="round"  />
+  <circle cx="247.4" cy="275.6" r="8.9" fill="#0f172a" />
+  <circle cx="300.0" cy="275.6" r="8.9" fill="#0f172a" />
+  <circle cx="352.6" cy="275.6" r="8.9" fill="#0f172a" />
+  <polygon points="300.0,292.5 405.3,324.4 300.0,356.4 194.7,324.4" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="11.3" stroke-linejoin="round"  />
+  <circle cx="247.4" cy="324.4" r="8.9" fill="#0f172a" />
+  <circle cx="300.0" cy="324.4" r="8.9" fill="#0f172a" />
+  <circle cx="352.6" cy="324.4" r="8.9" fill="#0f172a" />
+  <polygon points="300.0,341.4 405.3,373.3 300.0,405.3 194.7,373.3" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="11.3" stroke-linejoin="round"  />
+  <circle cx="247.4" cy="373.3" r="8.9" fill="#0f172a" />
+  <circle cx="300.0" cy="373.3" r="8.9" fill="#0f172a" />
+  <circle cx="352.6" cy="373.3" r="8.9" fill="#0f172a" />
+  <g id="cutline">
+    <polygon points="300.0,34.0 530.4,167.0 530.4,433.0 300.0,566.0 69.6,433.0 69.6,167.0" fill="none" stroke="#ff00aa" stroke-width="1.5" stroke-linejoin="round" />
+  </g>
+</svg>

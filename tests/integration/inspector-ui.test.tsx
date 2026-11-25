@@ -2,13 +2,19 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThemeProvider, darkTheme } from "lumagrid";
 import { buildHospitalitySampleDocument } from "../../src/ingest/hospitalitySample";
+import {
+  TIER1_FOUNDATION_CATALOG,
+  TIER3_DOMAIN_CATALOG,
+} from "../../src/ingest/ontologyCatalog";
 import type { OntologySceneDocument } from "../../src/model/ontologyGraph";
 import { CameraController } from "../../src/scene/cameraContract";
 import type {
   RendererAdapter,
   RendererMetrics,
 } from "../../src/scene/rendererAdapter";
+import { EditorStubPanel } from "../../src/ui/EditorStubPanel";
 import { NodeInspectorPanel } from "../../src/ui/NodeInspectorPanel";
+import { StackManagerPanel } from "../../src/ui/StackManagerPanel";
 import {
   TierAnalyticsPanel,
   buildTierAnalyticsData,
@@ -66,6 +72,15 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     state = visualizerReducer(state, { type: "SET_THEME", themeMode: "neon" });
     expect(state.themeMode).toBe("neon");
 
+    state = visualizerReducer(state, { type: "SET_BACKDROP", backdropMode: "space" });
+    expect(state.backdropMode).toBe("space");
+
+    state = visualizerReducer(state, { type: "SET_BACKDROP", backdropMode: "sky" });
+    expect(state.backdropMode).toBe("sky");
+
+    state = visualizerReducer(state, { type: "TOGGLE_NEON_GLOW" });
+    expect(state.neonGlow).toBe(true);
+
     state = visualizerReducer(state, { type: "SET_ERROR", message: "Bad file" });
     expect(state.errorMessage).toBe("Bad file");
 
@@ -117,6 +132,9 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
       handleVisualizerKeyDown({ key: "2" }, dispatch, camera, { bounds }),
     ).toBe(true);
     expect(
+      handleVisualizerKeyDown({ key: "5" }, dispatch, camera, { bounds }),
+    ).toBe(true);
+    expect(
       handleVisualizerKeyDown({ key: "1", shiftKey: true }, dispatch, camera),
     ).toBe(true);
     expect(
@@ -127,6 +145,8 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
       { type: "TOGGLE_ORIENTATION" },
       { type: "SELECT_NODE", nodeId: null },
       { type: "SET_CAMERA_PRESET", preset: "top-plate" },
+      { type: "SET_ORIENTATION", orientation: "tier4-crown" },
+      { type: "SET_CAMERA_PRESET", preset: "crown-up" },
       { type: "TOGGLE_TIER", tier: 1 },
       { type: "TOGGLE_TIER", tier: 2 },
     ]);
@@ -148,6 +168,10 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     );
 
     expect(html).toContain("Tier Distribution");
+    expect(html).toContain("Tier 1 - BFO Ontology");
+    expect(html).toContain("Tier 2 - Middle Tier");
+    expect(html).toContain("Tier 3 - Domain Ontologies");
+    expect(html).toContain("Tier 4 - Graphs, KGs, schemas, etc");
     expect(html).toContain("Subgraph Breakdown");
     expect(html).toContain("Hotel Operations Graph");
     expect(html).toContain("T4");
@@ -229,7 +253,117 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
 
     expect(html).toContain("Hospitality, Smart Building IoT &amp; Cybersecurity 4-Tier Ontology");
     expect(html).toContain("Tier 4: Roots (F)");
+    expect(html).toContain("Crown-Up");
+    expect(html).toContain("Outer Space");
+    expect(html).toContain("Blue Sky");
+    expect(html).toContain("Neon Glow");
+    expect(html).toContain("Stack &amp; KGs");
+    expect(html).toContain("Editor");
+    expect(html).toContain('data-testid="viewport-tier-labels"');
+    expect(html).toContain("Tier 1 - BFO Ontology");
+    expect(html).toContain("Tier 2 - Middle Tier");
+    expect(html).toContain("Tier 3 - Domain Ontologies");
+    expect(html).toContain("Tier 4 - Graphs, KGs, schemas, etc");
     expect(html).toContain("Node Inspector");
     expect(html).toContain("Tier Distribution");
+  });
+
+  it("supports stack composition reducer actions and renders StackManagerPanel in SSR", () => {
+    const doc = buildHospitalitySampleDocument();
+    let state = createInitialVisualizerState(doc);
+
+    const healthcare = TIER3_DOMAIN_CATALOG.find(
+      (e) => e.module.id === "healthcare-domain",
+    )!;
+    state = visualizerReducer(state, {
+      type: "ADD_OR_REPLACE_MODULE",
+      tier: 3,
+      module: healthcare.module,
+      mode: "append",
+      externalLinks: healthcare.bridgeLinks,
+    });
+    expect(state.document.nodes.some((n) => n.id === "med:Patient")).toBe(true);
+
+    const dolce = TIER1_FOUNDATION_CATALOG.find(
+      (e) => e.module.id === "dolce-lite",
+    )!;
+    state = visualizerReducer(state, {
+      type: "SWAP_FOUNDATION",
+      module: dolce.module,
+      bridgeLinks: dolce.bridgeLinks,
+    });
+    expect(state.stack.tier1Foundation.id).toBe("dolce-lite");
+
+    state = visualizerReducer(state, {
+      type: "CREATE_KG",
+      input: { label: "Ward Operations KG" },
+    });
+    expect(state.stack.tier4Graphs.some((g) => g.id === "ward-operations-kg")).toBe(true);
+
+    state = visualizerReducer(state, {
+      type: "ADD_KG_NODE",
+      input: { graphId: "ward-operations-kg", label: "Ward 7", typeTargetId: "med:ClinicalWard" },
+    });
+    const wardNode = state.document.nodes.find((n) => n.label === "Ward 7");
+    expect(wardNode).toBeDefined();
+
+    if (wardNode) {
+      state = visualizerReducer(state, {
+        type: "LINK_NODES",
+        input: { source: wardNode.id, target: "Room_204", predicate: "rdfs:seeAlso" },
+      });
+      expect(
+        state.document.edges.some(
+          (e) => e.source === wardNode.id && e.target === "Room_204",
+        ),
+      ).toBe(true);
+    }
+
+    const panelHtml = renderToStaticMarkup(
+      <ThemeProvider theme={darkTheme}>
+        <StackManagerPanel
+          stack={state.stack}
+          document={state.document}
+          prunedEdgeCount={state.prunedEdgeCount}
+          onSwapFoundation={() => {}}
+          onLoadTierModule={() => {}}
+          onRemoveTierModule={() => {}}
+          onCreateKnowledgeGraph={() => {}}
+          onAddKnowledgeGraphNode={() => {}}
+          onLinkNodes={() => {}}
+          onLoadStack={() => {}}
+          onResetDefaultStack={() => {}}
+          onError={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(panelHtml).toContain("Ontology Stack &amp; KGs");
+    expect(panelHtml).toContain("Load Stack");
+    expect(panelHtml).toContain("Save Stack");
+    expect(panelHtml).toContain("Dump Stack");
+    expect(panelHtml).toContain("Tier 2 — Middle-Tier Ontologies");
+    expect(panelHtml).toContain("Tier 3 — Domain Ontologies");
+    expect(panelHtml).toContain("Tier 4 — Knowledge Graphs");
+    expect(panelHtml).toContain("Advanced: Tier 1 Upper Foundation");
+
+    const editorHtml = renderToStaticMarkup(
+      <ThemeProvider theme={darkTheme}>
+        <EditorStubPanel
+          stack={state.stack}
+          document={state.document}
+          selectedNodeId="Room_204"
+        />
+      </ThemeProvider>,
+    );
+    expect(editorHtml).toContain("Ontology &amp; Graph Editor (Stub)");
+    expect(editorHtml).toContain("Room_204");
+
+    const loadedStack = createInitialVisualizerState(doc).stack;
+    state = visualizerReducer(state, { type: "LOAD_STACK", stack: loadedStack });
+    expect(state.stack.tier1Foundation.id).toBe("bfo-core");
+
+    state = visualizerReducer(state, { type: "RESET_DEFAULT_STACK" });
+    expect(state.stack.tier1Foundation.id).toBe("bfo-core");
   });
 });

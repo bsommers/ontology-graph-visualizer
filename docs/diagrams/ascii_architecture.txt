@@ -1,0 +1,92 @@
+====================================================================================================
+ONTOLOGY GRAPH VISUALIZER - TERMINAL ARCHITECTURE SCHEMATICS (<= 100 COLS)
+====================================================================================================
+
+1. UNIDIRECTIONAL 5-LAYER PIPELINE & RUNTIME BOUNDARY
+----------------------------------------------------------------------------------------------------
+
+  +--------------------+     +------------------------------------------------------------+
+  | raw_inputs/        |     | NODE-PURE CORE (Zero DOM / WebGL imports)                  |
+  | (.ttl, .json, etc) |     |                                                            |
+  +---------+----------+     |  +----------------+      +-----------------+                 |
+            |                |  | src/ingest/    |      | src/model/      |                 |
+            v                |  | parseJsonIr    | ---> | ontologyGraph   |                 |
+  +--------------------+     |  | parseTurtleSub |      | stackComposer   |                 |
+  | output/            | <-- |  | stackIo        |      | validateScene   |                 |
+  | (stack-json, ttl,  |     |  | ontologyCatalog|      | getNodeDetail   |                 |
+  |  scene-ir, summary)|     |  +-------+--------+      +--------+--------+                 |
+  +--------------------+     |          |                        |                          |
+                             |          |                        v                          |
+                             |          |               +-----------------+                 |
+                             |          |               | src/layout/     |                 |
+                             |          |               | plateTreeLayout |                 |
+                             |          |               | computeSceneLay |                 |
+                             |          |               +--------+--------+                 |
+                             |          |                        |                          |
+                             |          |   +--------------------+                          |
+                             |          |   |                    |                          |
+                             |          v   v                    v                          |
+                             |  +----------------------------------------------------+      |
+                             |  | src/scene/ (Pure Contracts & Math)                 |      |
+                             |  | cameraContract.ts (CameraController, 360-deg quat) |      |
+                             |  | rendererAdapter.ts (RendererAdapter interface seam)|      |
+                             |  +------------------------+---------------------------+      |
+                             +---------------------------|----------------------------------+
+                                                         |
+  =======================================================|==========================================
+  BROWSER / DOM / WEBGL BOUNDARY                         v
+  ==================================================================================================
+                             +-------------------------------------------------------+
+                             | src/scene/OntologySceneRenderer.ts (Three.js / WebGL) |
+                             | InstancedMesh nodes, Bezier edges, glow, backdrops    |
+                             +---------------------------^---------------------------+
+                                                         | RendererAdapter
+                             +---------------------------v---------------------------+
+                             | src/ui/ + lumagrid (ThemeProvider, WidgetContainer)   |
+                             | VisualizerShell, useVisualizerStore,                  |
+                             | NodeInspectorPanel, StackManagerPanel, TierAnalytics  |
+                             +-------------------------------------------------------+
+
+  Import Rule: model -> none | ingest,layout -> model | scene -> model,layout | ui -> all + lumagrid
+
+
+2. 4-TIER VERTICAL PLATE TREE & CROWN <-> ROOTS FLIP
+----------------------------------------------------------------------------------------------------
+
+  Mode A: "tier4-roots" (Default)               Mode B: "tier4-crown" (F key / Crown-Up preset)
+  y = +1.5*s  [ Tier 1 - BFO Ontology ]         y = +1.5*s  [ Tier 4 - Graphs, KGs, schemas, etc ]
+                   |  ^                                          |  ^
+  y = +0.5*s  [ Tier 2 - Middle Tier ]          y = +0.5*s  [ Tier 3 - Domain Ontologies ]
+                   |  ^                                          |  ^
+  y = -0.5*s  [ Tier 3 - Domain Ontologies ]    y = -0.5*s  [ Tier 2 - Middle Tier ]
+                   |  ^                                          |  ^
+  y = -1.5*s  [ Tier 4 - Graphs, KGs, schemas ] y = -1.5*s  [ Tier 1 - BFO Ontology ]
+
+  * computePlateElevations(orientation, s=120) sets fixed Y plates per tier.
+  * interpolatePlateElevations(from, to, t, s) eases Y over FLIP_ANIMATION_DURATION_MS = 450 ms
+    (instant snap when reducedMotion === true).
+  * Edges classified by classifyEdge(): intra-graph | inter-graph | cross-tier (3D cubic Bezier).
+
+
+3. INPUT -> CAMERA CONTROLLER & RENDERER -> NODE INSPECTOR PIPELINE
+----------------------------------------------------------------------------------------------------
+
+  +---------------------------+    Pointer <= 4px (CLICK_DRAG_THRESHOLD_PX) / Keys
+  | Pointer & Keyboard Input  |---------------------------------------------------+
+  +-------------+-------------+                                                   |
+                |                                                                 v
+                | Drag (>4px), Wheel, WASD, Arrows, Q/E, 0, 1..5, R   +---------------------------+
+                v                                                     | OntologySceneRenderer     |
+  +---------------------------+                                       | - pickAtScreenPoint()     |
+  | CameraController          |  WorldCameraTransform (pos,target,up) | - filament glow +         |
+  | (360-deg Quaternion Math) |-------------------------------------->|   BackdropMode            |
+  | - rotate() (full 360 Y/X) |                                       |   (solid | space | sky)   |
+  | - pan()    (camera basis) |                                       | - callbacks.onSelectNode  |
+  | - tilt()   (roll +-180)   |                                       +-------------+-------------+
+  | - zoom()   (40..3000)     |                                                     |
+  +---------------------------+                                                     v
+                                                                      +---------------------------+
+  +---------------------------+    getNodeDetail(doc, selectedNodeId) | useVisualizerStore        |
+  | NodeInspectorPanel        | <-------------------------------------| SELECT_NODE(nodeId)       |
+  | (lumagrid WidgetContainer)|    incoming / outgoing / tierLineage  | HOVER_NODE(nodeId)        |
+  +---------------------------+                                       +---------------------------+

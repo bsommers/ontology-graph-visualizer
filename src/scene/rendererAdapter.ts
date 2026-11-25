@@ -11,9 +11,13 @@ import type {
   SelectionState,
 } from "./cameraContract";
 
+export type BackdropMode = "solid" | "space" | "sky";
+
 export interface RendererThemeTokens {
   readonly mode: "dark" | "light" | "neon";
   readonly backgroundColor: string;
+  readonly backdropMode?: BackdropMode;
+  readonly neonGlow?: boolean;
   readonly plateColors: Readonly<Record<OntologyTier, string>>;
   readonly edgeColors: {
     readonly intraGraph: string;

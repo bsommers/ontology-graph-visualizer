@@ -1,0 +1,24 @@
+stateDiagram-v2
+    [*] --> Unmounted : new OntologySceneRenderer()
+
+    Unmounted --> Mounted : mount(options) == true<br/>(WebGL backend + listeners attached)
+    Unmounted --> MountFailed : mount(options) == false<br/>(WebGL error / disposed)
+
+    MountFailed --> Disposed : dispose()
+    Mounted --> SceneLoaded : setDocument(doc, layout?)<br/>(validate + buildSceneGraph)
+
+    SceneLoaded --> SceneLoaded : setDocument() / setTheme() / setSelection()
+    SceneLoaded --> FlipAnimating : setOrientation(next, false)<br/>(FLIP_ANIMATION_DURATION_MS = 450ms)
+    FlipAnimating --> SceneLoaded : stepAnimation(nowMs)<br/>(t >= 1 or reducedMotion)
+    FlipAnimating --> FlipAnimating : setOrientation() reversal<br/>(continuous mid-flight reversal)
+
+    SceneLoaded --> ContextLost : webglcontextlost<br/>(isContextLost = true, onContextLost)
+    FlipAnimating --> ContextLost : webglcontextlost<br/>(isContextLost = true, onContextLost)
+    ContextLost --> SceneLoaded : webglcontextrestored<br/>(isContextLost = false, renderFrame, onContextRestored)
+
+    Mounted --> Disposed : dispose()
+    SceneLoaded --> Disposed : dispose()
+    FlipAnimating --> Disposed : dispose()
+    ContextLost --> Disposed : dispose()
+
+    Disposed --> [*] : clearSceneObjects + clearBackdropObjects + backend.dispose()

@@ -8,6 +8,13 @@ export interface Vec3 {
   readonly z: number;
 }
 
+interface Quat {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly w: number;
+}
+
 export interface CameraPose {
   readonly target: Vec3;
   readonly distance: number;
@@ -29,16 +36,17 @@ export interface CameraBounds {
 export const DEFAULT_CAMERA_BOUNDS: CameraBounds = {
   minDistance: 40,
   maxDistance: 3000,
-  minPolarRad: 0.05,
-  maxPolarRad: Math.PI - 0.05,
-  minTiltRad: -Math.PI / 2,
-  maxTiltRad: Math.PI / 2,
+  minPolarRad: 0,
+  maxPolarRad: Math.PI * 2,
+  minTiltRad: -Math.PI,
+  maxTiltRad: Math.PI,
 };
 
 export type CameraPreset =
   | "isometric"
   | "top-plate"
   | "side-tree"
+  | "crown-up"
   | "roots-up"
   | "focus-selection";
 
@@ -62,6 +70,9 @@ export interface SelectionState {
 }
 
 const TWO_PI = Math.PI * 2;
+const AXIS_X: Vec3 = { x: 1, y: 0, z: 0 };
+const AXIS_Y: Vec3 = { x: 0, y: 1, z: 0 };
+const AXIS_Z: Vec3 = { x: 0, y: 0, z: 1 };
 const DEFAULT_TARGET: Vec3 = { x: 0, y: 0, z: 0 };
 const DEFAULT_POSE: CameraPose = {
   target: DEFAULT_TARGET,
@@ -85,6 +96,11 @@ function clamp(value: number, min: number, max: number): number {
 function wrapAngleRad(angle: number): number {
   const wrapped = ((angle % TWO_PI) + TWO_PI) % TWO_PI;
   return wrapped === TWO_PI ? 0 : wrapped;
+}
+
+function wrapSignedAngleRad(angle: number): number {
+  const wrapped = ((((angle + Math.PI) % TWO_PI) + TWO_PI) % TWO_PI) - Math.PI;
+  return wrapped === -Math.PI ? Math.PI : wrapped;
 }
 
 function finiteOr(value: number | undefined, fallback: number): number {
@@ -114,10 +130,6 @@ function cross(a: Vec3, b: Vec3): Vec3 {
   };
 }
 
-function dot(a: Vec3, b: Vec3): number {
-  return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
 function normalize(v: Vec3, fallback: Vec3): Vec3 {
   const len = Math.hypot(v.x, v.y, v.z);
   if (!Number.isFinite(len) || len <= 1e-12) {
@@ -126,19 +138,118 @@ function normalize(v: Vec3, fallback: Vec3): Vec3 {
   return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
+function normalizeQuat(q: Quat): Quat {
+  const len = Math.hypot(q.x, q.y, q.z, q.w);
+  if (!Number.isFinite(len) || len <= 1e-12) {
+    return { x: 0, y: 0, z: 0, w: 1 };
+  }
+  return { x: q.x / len, y: q.y / len, z: q.z / len, w: q.w / len };
+}
+
+function quatFromAxisAngle(axis: Vec3, angleRad: number): Quat {
+  const half = angleRad * 0.5;
+  const s = Math.sin(half);
+  return {
+    x: axis.x * s,
+    y: axis.y * s,
+    z: axis.z * s,
+    w: Math.cos(half),
+  };
+}
+
+function mulQuat(a: Quat, b: Quat): Quat {
+  return {
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  };
+}
+
+function rotateVecByQuat(v: Vec3, q: Quat): Vec3 {
+  const ux = q.y * v.z - q.z * v.y;
+  const uy = q.z * v.x - q.x * v.z;
+  const uz = q.x * v.y - q.y * v.x;
+
+  const uux = q.y * uz - q.z * uy;
+  const uuy = q.z * ux - q.x * uz;
+  const uuz = q.x * uy - q.y * ux;
+
+  return {
+    x: v.x + 2 * (q.w * ux + uux),
+    y: v.y + 2 * (q.w * uy + uuy),
+    z: v.z + 2 * (q.w * uz + uuz),
+  };
+}
+
+function quatFromSpherical(azimuthRad: number, polarRad: number, tiltRad: number): Quat {
+  const qYaw = quatFromAxisAngle(AXIS_Y, azimuthRad);
+  const qPitch = quatFromAxisAngle(AXIS_X, polarRad - Math.PI / 2);
+  const qRoll = quatFromAxisAngle(AXIS_Z, -tiltRad);
+  return normalizeQuat(mulQuat(mulQuat(qYaw, qPitch), qRoll));
+}
+
+function quatFromBasis(right: Vec3, up: Vec3, back: Vec3): Quat {
+  const m00 = right.x;
+  const m01 = up.x;
+  const m02 = back.x;
+  const m10 = right.y;
+  const m11 = up.y;
+  const m12 = back.y;
+  const m20 = right.z;
+  const m21 = up.z;
+  const m22 = back.z;
+  const trace = m00 + m11 + m22;
+
+  if (trace > 0) {
+    const s = Math.sqrt(trace + 1.0) * 2;
+    return normalizeQuat({
+      w: 0.25 * s,
+      x: (m21 - m12) / s,
+      y: (m02 - m20) / s,
+      z: (m10 - m01) / s,
+    });
+  }
+  if (m00 > m11 && m00 > m22) {
+    const s = Math.sqrt(1.0 + m00 - m11 - m22) * 2;
+    return normalizeQuat({
+      w: (m21 - m12) / s,
+      x: 0.25 * s,
+      y: (m01 + m10) / s,
+      z: (m02 + m20) / s,
+    });
+  }
+  if (m11 > m22) {
+    const s = Math.sqrt(1.0 + m11 - m00 - m22) * 2;
+    return normalizeQuat({
+      w: (m02 - m20) / s,
+      x: (m01 + m10) / s,
+      y: 0.25 * s,
+      z: (m12 + m21) / s,
+    });
+  }
+  const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2;
+  return normalizeQuat({
+    w: (m10 - m01) / s,
+    x: (m02 + m20) / s,
+    y: (m12 + m21) / s,
+    z: 0.25 * s,
+  });
+}
+
 function sanitizeBounds(partial?: Partial<CameraBounds>): CameraBounds {
   const rawMinDist = Math.max(1e-3, finiteOr(partial?.minDistance, DEFAULT_CAMERA_BOUNDS.minDistance));
   const rawMaxDist = Math.max(rawMinDist, finiteOr(partial?.maxDistance, DEFAULT_CAMERA_BOUNDS.maxDistance));
 
   const rawMinPolar = clamp(
     finiteOr(partial?.minPolarRad, DEFAULT_CAMERA_BOUNDS.minPolarRad),
-    1e-4,
-    Math.PI - 1e-4,
+    0,
+    TWO_PI,
   );
   const rawMaxPolar = clamp(
     finiteOr(partial?.maxPolarRad, DEFAULT_CAMERA_BOUNDS.maxPolarRad),
     rawMinPolar,
-    Math.PI - 1e-4,
+    TWO_PI,
   );
 
   const rawMinTilt = finiteOr(partial?.minTiltRad, DEFAULT_CAMERA_BOUNDS.minTiltRad);
@@ -177,15 +288,30 @@ export function isPointerClick(
   return Math.hypot(upX - downX, upY - downY) <= threshold;
 }
 
-/** Pure, DOM-free 3-space camera controller with spherical orbit, Rodrigues tilt, and basis pan. */
+/** Pure, DOM-free 3-space camera controller with quaternion 360-degree rotation, roll tilt, and basis pan. */
 export class CameraController {
   private readonly bounds: CameraBounds;
   private pose: CameraPose;
+  private orientationQuat: Quat;
 
   constructor(initialPose?: Partial<CameraPose>, bounds?: Partial<CameraBounds>) {
     this.bounds = sanitizeBounds(bounds);
     const rawFov = finiteOr(initialPose?.fovDeg, DEFAULT_POSE.fovDeg);
     const fovDeg = rawFov > 0 && rawFov < 180 ? rawFov : DEFAULT_POSE.fovDeg;
+
+    const fullPolarRange =
+      this.bounds.minPolarRad === 0 && this.bounds.maxPolarRad >= TWO_PI - 1e-6;
+    const rawPolar = finiteOr(initialPose?.polarRad, DEFAULT_POSE.polarRad);
+    const polarRad = fullPolarRange
+      ? wrapAngleRad(rawPolar)
+      : clamp(rawPolar, this.bounds.minPolarRad, this.bounds.maxPolarRad);
+
+    const fullTiltRange =
+      this.bounds.minTiltRad <= -Math.PI + 1e-6 && this.bounds.maxTiltRad >= Math.PI - 1e-6;
+    const rawTilt = finiteOr(initialPose?.tiltRad, DEFAULT_POSE.tiltRad);
+    const tiltRad = fullTiltRange
+      ? wrapSignedAngleRad(rawTilt)
+      : clamp(rawTilt, this.bounds.minTiltRad, this.bounds.maxTiltRad);
 
     this.pose = {
       target: sanitizeVec3(initialPose?.target, DEFAULT_POSE.target),
@@ -195,18 +321,26 @@ export class CameraController {
         this.bounds.maxDistance,
       ),
       azimuthRad: wrapAngleRad(finiteOr(initialPose?.azimuthRad, DEFAULT_POSE.azimuthRad)),
-      polarRad: clamp(
-        finiteOr(initialPose?.polarRad, DEFAULT_POSE.polarRad),
-        this.bounds.minPolarRad,
-        this.bounds.maxPolarRad,
-      ),
-      tiltRad: clamp(
-        finiteOr(initialPose?.tiltRad, DEFAULT_POSE.tiltRad),
-        this.bounds.minTiltRad,
-        this.bounds.maxTiltRad,
-      ),
+      polarRad,
+      tiltRad,
       fovDeg,
     };
+    this.orientationQuat = quatFromSpherical(
+      this.pose.azimuthRad,
+      this.pose.polarRad,
+      this.pose.tiltRad,
+    );
+  }
+
+  private hasFullPolarFreedom(): boolean {
+    return this.bounds.minPolarRad === 0 && this.bounds.maxPolarRad >= TWO_PI - 1e-6;
+  }
+
+  private hasFullTiltFreedom(): boolean {
+    return (
+      this.bounds.minTiltRad <= -Math.PI + 1e-6 &&
+      this.bounds.maxTiltRad >= Math.PI - 1e-6
+    );
   }
 
   getPose(): CameraPose {
@@ -219,15 +353,37 @@ export class CameraController {
   rotate(deltaAzimuthRad: number, deltaPolarRad: number): CameraPose {
     const dAz = Number.isFinite(deltaAzimuthRad) ? deltaAzimuthRad : 0;
     const dPol = Number.isFinite(deltaPolarRad) ? deltaPolarRad : 0;
+    if (dAz === 0 && dPol === 0) {
+      return this.getPose();
+    }
+
+    if (this.hasFullPolarFreedom()) {
+      // Compose local yaw and local pitch on the unit quaternion for gimbal-lock-free 360 orbit.
+      const qStep = mulQuat(
+        quatFromAxisAngle(AXIS_Y, dAz),
+        quatFromAxisAngle(AXIS_X, dPol),
+      );
+      this.orientationQuat = normalizeQuat(mulQuat(this.orientationQuat, qStep));
+      this.pose = {
+        ...this.pose,
+        azimuthRad: wrapAngleRad(this.pose.azimuthRad + dAz),
+        polarRad: wrapAngleRad(this.pose.polarRad + dPol),
+      };
+      return this.getPose();
+    }
+
+    const nextAz = wrapAngleRad(this.pose.azimuthRad + dAz);
+    const nextPol = clamp(
+      this.pose.polarRad + dPol,
+      this.bounds.minPolarRad,
+      this.bounds.maxPolarRad,
+    );
     this.pose = {
       ...this.pose,
-      azimuthRad: wrapAngleRad(this.pose.azimuthRad + dAz),
-      polarRad: clamp(
-        this.pose.polarRad + dPol,
-        this.bounds.minPolarRad,
-        this.bounds.maxPolarRad,
-      ),
+      azimuthRad: nextAz,
+      polarRad: nextPol,
     };
+    this.orientationQuat = quatFromSpherical(nextAz, nextPol, this.pose.tiltRad);
     return this.getPose();
   }
 
@@ -253,47 +409,67 @@ export class CameraController {
       return this.getPose();
     }
 
-    const { position, target, up } = this.toWorldTransform();
-    const forward = normalize(
-      {
-        x: target.x - position.x,
-        y: target.y - position.y,
-        z: target.z - position.z,
-      },
-      { x: 0, y: 0, z: -1 },
-    );
-    const tiltedRight = normalize(cross(forward, up), { x: 1, y: 0, z: 0 });
+    const right = normalize(rotateVecByQuat(AXIS_X, this.orientationQuat), AXIS_X);
+    const up = normalize(rotateVecByQuat(AXIS_Y, this.orientationQuat), AXIS_Y);
 
     this.pose = {
       ...this.pose,
       target: {
-        x: this.pose.target.x + tiltedRight.x * dx + up.x * dy,
-        y: this.pose.target.y + tiltedRight.y * dx + up.y * dy,
-        z: this.pose.target.z + tiltedRight.z * dx + up.z * dy,
+        x: this.pose.target.x + right.x * dx + up.x * dy,
+        y: this.pose.target.y + right.y * dx + up.y * dy,
+        z: this.pose.target.z + right.z * dx + up.z * dy,
       },
     };
     return this.getPose();
   }
 
   tilt(deltaTiltRad: number): CameraPose {
-    if (!Number.isFinite(deltaTiltRad)) {
+    if (!Number.isFinite(deltaTiltRad) || deltaTiltRad === 0) {
       return this.getPose();
     }
+
+    if (this.hasFullTiltFreedom()) {
+      this.orientationQuat = normalizeQuat(
+        mulQuat(this.orientationQuat, quatFromAxisAngle(AXIS_Z, -deltaTiltRad)),
+      );
+      this.pose = {
+        ...this.pose,
+        tiltRad: wrapSignedAngleRad(this.pose.tiltRad + deltaTiltRad),
+      };
+      return this.getPose();
+    }
+
+    const nextTilt = clamp(
+      this.pose.tiltRad + deltaTiltRad,
+      this.bounds.minTiltRad,
+      this.bounds.maxTiltRad,
+    );
+    const appliedDelta = nextTilt - this.pose.tiltRad;
+    this.orientationQuat = normalizeQuat(
+      mulQuat(this.orientationQuat, quatFromAxisAngle(AXIS_Z, -appliedDelta)),
+    );
     this.pose = {
       ...this.pose,
-      tiltRad: clamp(
-        this.pose.tiltRad + deltaTiltRad,
-        this.bounds.minTiltRad,
-        this.bounds.maxTiltRad,
-      ),
+      tiltRad: nextTilt,
     };
     return this.getPose();
   }
 
   resetTilt(): CameraPose {
+    const zeroTilt = clamp(0, this.bounds.minTiltRad, this.bounds.maxTiltRad);
+    const back = normalize(rotateVecByQuat(AXIS_Z, this.orientationQuat), AXIS_Z);
+    const prevRight = normalize(rotateVecByQuat(AXIS_X, this.orientationQuat), AXIS_X);
+    const right = normalize(cross(AXIS_Y, back), prevRight);
+    const up = normalize(cross(back, right), AXIS_Y);
+
+    let quat = quatFromBasis(right, up, back);
+    if (zeroTilt !== 0) {
+      quat = normalizeQuat(mulQuat(quat, quatFromAxisAngle(AXIS_Z, -zeroTilt)));
+    }
+    this.orientationQuat = quat;
     this.pose = {
       ...this.pose,
-      tiltRad: clamp(0, this.bounds.minTiltRad, this.bounds.maxTiltRad),
+      tiltRad: zeroTilt,
     };
     return this.getPose();
   }
@@ -333,31 +509,73 @@ export class CameraController {
           target: center,
           distance: fitDistance,
           azimuthRad: Math.PI / 4,
-          polarRad: clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
+          polarRad: this.hasFullPolarFreedom()
+            ? wrapAngleRad(polar)
+            : clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
           tiltRad: zeroTilt,
         };
+        this.orientationQuat = quatFromSpherical(
+          this.pose.azimuthRad,
+          this.pose.polarRad,
+          this.pose.tiltRad,
+        );
         break;
       }
       case "top-plate": {
+        const polar = 0.05;
         this.pose = {
           ...this.pose,
           target: center,
           distance: fitDistance,
           azimuthRad: 0,
-          polarRad: this.bounds.minPolarRad,
+          polarRad: this.hasFullPolarFreedom()
+            ? polar
+            : clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
           tiltRad: zeroTilt,
         };
+        this.orientationQuat = quatFromSpherical(
+          this.pose.azimuthRad,
+          this.pose.polarRad,
+          this.pose.tiltRad,
+        );
         break;
       }
       case "side-tree": {
+        const polar = Math.PI / 2;
         this.pose = {
           ...this.pose,
           target: center,
           distance: fitDistance,
           azimuthRad: 0,
-          polarRad: clamp(Math.PI / 2, this.bounds.minPolarRad, this.bounds.maxPolarRad),
+          polarRad: this.hasFullPolarFreedom()
+            ? polar
+            : clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
           tiltRad: zeroTilt,
         };
+        this.orientationQuat = quatFromSpherical(
+          this.pose.azimuthRad,
+          this.pose.polarRad,
+          this.pose.tiltRad,
+        );
+        break;
+      }
+      case "crown-up": {
+        const polar = Math.PI * 0.32;
+        this.pose = {
+          ...this.pose,
+          target: center,
+          distance: fitDistance,
+          azimuthRad: Math.PI / 4,
+          polarRad: this.hasFullPolarFreedom()
+            ? polar
+            : clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
+          tiltRad: zeroTilt,
+        };
+        this.orientationQuat = quatFromSpherical(
+          this.pose.azimuthRad,
+          this.pose.polarRad,
+          this.pose.tiltRad,
+        );
         break;
       }
       case "roots-up": {
@@ -367,9 +585,16 @@ export class CameraController {
           target: center,
           distance: fitDistance,
           azimuthRad: Math.PI / 4,
-          polarRad: clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
+          polarRad: this.hasFullPolarFreedom()
+            ? polar
+            : clamp(polar, this.bounds.minPolarRad, this.bounds.maxPolarRad),
           tiltRad: zeroTilt,
         };
+        this.orientationQuat = quatFromSpherical(
+          this.pose.azimuthRad,
+          this.pose.polarRad,
+          this.pose.tiltRad,
+        );
         break;
       }
       case "focus-selection": {
@@ -380,8 +605,8 @@ export class CameraController {
             this.bounds.minDistance,
             this.bounds.maxDistance,
           ),
-          tiltRad: zeroTilt,
         };
+        this.resetTilt();
         break;
       }
     }
@@ -407,47 +632,16 @@ export class CameraController {
   }
 
   toWorldTransform(): WorldCameraTransform {
-    const { target, distance, azimuthRad, polarRad, tiltRad } = this.pose;
-    const sinPolar = Math.sin(polarRad);
-    const cosPolar = Math.cos(polarRad);
-    const sinAz = Math.sin(azimuthRad);
-    const cosAz = Math.cos(azimuthRad);
-
-    const position: Vec3 = {
-      x: target.x + distance * sinPolar * sinAz,
-      y: target.y + distance * cosPolar,
-      z: target.z + distance * sinPolar * cosAz,
-    };
-
-    const forward = normalize(
-      {
-        x: target.x - position.x,
-        y: target.y - position.y,
-        z: target.z - position.z,
-      },
-      { x: 0, y: 0, z: -1 },
-    );
-
-    const baseRight = normalize(cross(forward, { x: 0, y: 1, z: 0 }), { x: 1, y: 0, z: 0 });
-    const baseUp = normalize(cross(baseRight, forward), { x: 0, y: 1, z: 0 });
-
-    // Rodrigues rotation of baseUp around unit axis `forward` by `tiltRad`.
-    const cosT = Math.cos(tiltRad);
-    const sinT = Math.sin(tiltRad);
-    const kCrossU = cross(forward, baseUp);
-    const kDotU = dot(forward, baseUp);
-
-    const up = normalize(
-      {
-        x: baseUp.x * cosT + kCrossU.x * sinT + forward.x * kDotU * (1 - cosT),
-        y: baseUp.y * cosT + kCrossU.y * sinT + forward.y * kDotU * (1 - cosT),
-        z: baseUp.z * cosT + kCrossU.z * sinT + forward.z * kDotU * (1 - cosT),
-      },
-      baseUp,
-    );
+    const { target, distance } = this.pose;
+    const back = normalize(rotateVecByQuat(AXIS_Z, this.orientationQuat), AXIS_Z);
+    const up = normalize(rotateVecByQuat(AXIS_Y, this.orientationQuat), AXIS_Y);
 
     return {
-      position,
+      position: {
+        x: target.x + back.x * distance,
+        y: target.y + back.y * distance,
+        z: target.z + back.z * distance,
+      },
       target: { ...target },
       up,
     };

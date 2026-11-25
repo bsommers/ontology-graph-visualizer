@@ -12,6 +12,7 @@ import {
   type Vec3,
 } from "../layout/plateTreeLayout";
 import {
+  ONTOLOGY_TIERS,
   getNodeDetail,
   validateSceneDocument,
   type EdgeRelationKind,
@@ -30,6 +31,7 @@ import {
   type SelectionState,
 } from "./cameraContract";
 import type {
+  BackdropMode,
   RendererAdapter,
   RendererCallbacks,
   RendererMetrics,
@@ -59,6 +61,8 @@ const PLATE_OFFSET_Y = 2.5;
 const SUBGRAPH_THICKNESS = 0.8;
 const SUBGRAPH_OFFSET_Y = 1.0;
 const EDGE_SEGMENTS = 20;
+const GLOW_RADIAL_SEGMENTS = 6;
+const BACKDROP_DOME_RADIUS = 2600;
 
 export const DEFAULT_DARK_RENDERER_THEME: RendererThemeTokens = {
   mode: "dark",
@@ -175,6 +179,8 @@ interface PlateRenderEntry {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.MeshPhongMaterial;
   readonly borderMaterial: THREE.LineBasicMaterial;
+  labelMaterial?: THREE.SpriteMaterial;
+  labelTexture?: THREE.Texture;
 }
 
 interface SubgraphRenderEntry {
@@ -200,6 +206,12 @@ interface EdgeMaterialGroup {
   readonly dimmed: THREE.LineBasicMaterial;
 }
 
+interface EdgeGlowMaterialGroup {
+  readonly normal: THREE.ShaderMaterial;
+  readonly highlighted: THREE.ShaderMaterial;
+  readonly dimmed: THREE.ShaderMaterial;
+}
+
 interface EdgeRenderEntry {
   readonly routed: RoutedEdge;
   readonly sourceTier: OntologyTier;
@@ -208,6 +220,13 @@ interface EdgeRenderEntry {
   readonly geometry: THREE.BufferGeometry;
   readonly positions: Float32Array;
   readonly posAttr: THREE.BufferAttribute;
+  readonly glowMesh: THREE.Mesh;
+  readonly glowGeometry: THREE.BufferGeometry;
+  readonly glowPositions: Float32Array;
+  readonly glowNormals: Float32Array;
+  readonly glowPosAttr: THREE.BufferAttribute;
+  readonly glowNormAttr: THREE.BufferAttribute;
+  readonly glowRadius: number;
 }
 
 interface FlipTransitionState {
@@ -254,6 +273,246 @@ function createDefaultBackendFactory(): BackendFactory {
     return renderer;
   };
 }
+
+function createPlateLabelTexture(
+  label: string,
+  accentHex: string,
+  mode: RendererThemeTokens["mode"],
+): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 112;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) {
+    return null;
+  }
+
+  const isLight = mode === "light";
+  const bgFill = isLight ? "rgba(248, 250, 252, 0.92)" : "rgba(15, 23, 42, 0.88)";
+  const textFill = isLight ? "#0f172a" : "#f8fafc";
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Rounded pill backdrop
+  const r = 18;
+  const x = 6;
+  const y = 6;
+  const w = canvas.width - 12;
+  const h = canvas.height - 12;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+
+  ctx.fillStyle = bgFill;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = accentHex;
+  ctx.stroke();
+
+  // Left accent bar
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(x + 16, y + 18, 12, h - 36);
+
+  // Tier label text
+  ctx.fillStyle = textFill;
+  ctx.font = "700 34px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x + 44, y + h / 2, w - 64);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const FILAMENT_GLOW_VERTEX_SHADER = `
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPosition.xyz);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const FILAMENT_GLOW_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+    float emanation = pow(facing, 2.35) * uOpacity;
+    gl_FragColor = vec4(uColor, emanation);
+  }
+`;
+
+function createFilamentGlowMaterial(
+  colorHex: string,
+  opacity: number,
+  useAdditive: boolean,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: FILAMENT_GLOW_VERTEX_SHADER,
+    fragmentShader: FILAMENT_GLOW_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+function createMulberryPrng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function createSpaceBackdropTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 1024;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) {
+    return null;
+  }
+
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const rng = createMulberryPrng(202611);
+  for (let i = 0; i < 950; i += 1) {
+    const sx = rng() * canvas.width;
+    const sy = rng() * canvas.height;
+    const r = 0.35 + rng() * 0.65;
+    const alpha = 0.16 + rng() * 0.72;
+    const tint = rng() > 0.18 ? "236, 242, 248" : "186, 230, 253";
+    ctx.fillStyle = `rgba(${tint}, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createSkyBackdropTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 1024;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) {
+    return null;
+  }
+
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  skyGrad.addColorStop(0, "#1e78d6");
+  skyGrad.addColorStop(0.36, "#4ca3ef");
+  skyGrad.addColorStop(0.55, "#9fd0f8");
+  skyGrad.addColorStop(0.76, "#5ea9ec");
+  skyGrad.addColorStop(1, "#2a7fd4");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Distant wispy white cirrus cloud trails
+  const rng = createMulberryPrng(774411);
+  for (let i = 0; i < 68; i += 1) {
+    const cx = rng() * canvas.width;
+    const cy = 90 + rng() * (canvas.height - 180);
+    const rx = 120 + rng() * 280;
+    const ry = 8 + rng() * 18;
+    const tilt = (rng() - 0.5) * 0.16;
+    const alpha = 0.06 + rng() * 0.14;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    ctx.scale(1, ry / rx);
+    const puff = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
+    puff.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+    puff.addColorStop(0.45, `rgba(255, 255, 255, ${(alpha * 0.42).toFixed(2)})`);
+    puff.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = puff;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createSeededStarfieldPositions(count: number): Float32Array {
+  const out = new Float32Array(count * 3);
+  const rng = createMulberryPrng(991133);
+  for (let i = 0; i < count; i += 1) {
+    const u = rng();
+    const v = rng();
+    const theta = u * Math.PI * 2;
+    const phi = Math.acos(2 * v - 1);
+    const radius = 2000 + rng() * 500;
+    const offset = i * 3;
+    out[offset] = radius * Math.sin(phi) * Math.cos(theta);
+    out[offset + 1] = radius * Math.cos(phi);
+    out[offset + 2] = radius * Math.sin(phi) * Math.sin(theta);
+  }
+  return out;
+}
+
+function buildGlowTubeIndices(segments: number, radialSegments: number): Uint16Array {
+  const indices = new Uint16Array(segments * radialSegments * 6);
+  let ptr = 0;
+  for (let i = 0; i < segments; i += 1) {
+    const rowA = i * radialSegments;
+    const rowB = (i + 1) * radialSegments;
+    for (let j = 0; j < radialSegments; j += 1) {
+      const nextJ = (j + 1) % radialSegments;
+      const a = rowA + j;
+      const b = rowB + j;
+      const c = rowB + nextJ;
+      const d = rowA + nextJ;
+      indices[ptr] = a;
+      indices[ptr + 1] = b;
+      indices[ptr + 2] = d;
+      indices[ptr + 3] = b;
+      indices[ptr + 4] = c;
+      indices[ptr + 5] = d;
+      ptr += 6;
+    }
+  }
+  return indices;
+}
+
+const SHARED_GLOW_TUBE_INDICES = buildGlowTubeIndices(EDGE_SEGMENTS, GLOW_RADIAL_SEGMENTS);
 
 function createNodeGeometry(kind: NodeKind): THREE.BufferGeometry {
   switch (kind) {
@@ -319,6 +578,7 @@ export class OntologySceneRenderer implements RendererAdapter {
   private readonly cancelAnimationFrameFn: ((handle: number) => void) | null;
 
   private readonly scene = new THREE.Scene();
+  private readonly backdropGroup = new THREE.Group();
   private readonly contentGroup = new THREE.Group();
   private readonly camera = new THREE.PerspectiveCamera(45, 800 / 600, 0.5, 10_000);
   private readonly raycaster = new THREE.Raycaster();
@@ -342,6 +602,14 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.curveV3,
   );
   private readonly sampledPt = new THREE.Vector3();
+  private readonly tubeTangent = new THREE.Vector3();
+  private readonly tubeNormal = new THREE.Vector3();
+  private readonly tubeBinormal = new THREE.Vector3();
+  private readonly tubePrevPt = new THREE.Vector3();
+  private readonly tubeCurrPt = new THREE.Vector3();
+  private readonly tubeNextPt = new THREE.Vector3();
+  private readonly tubeFallbackUp = new THREE.Vector3(0, 1, 0);
+  private readonly tubeFallbackRight = new THREE.Vector3(1, 0, 0);
 
   private readonly ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
   private readonly topLight = new THREE.DirectionalLight(0xffffff, 0.85);
@@ -349,12 +617,17 @@ export class OntologySceneRenderer implements RendererAdapter {
 
   private readonly trackedGeometries = new Set<THREE.BufferGeometry>();
   private readonly trackedMaterials = new Set<THREE.Material>();
+  private readonly trackedTextures = new Set<THREE.Texture>();
+  private readonly backdropGeometries = new Set<THREE.BufferGeometry>();
+  private readonly backdropMaterials = new Set<THREE.Material>();
+  private readonly backdropTextures = new Set<THREE.Texture>();
   private readonly registeredListeners: ListenerRegistration[] = [];
 
   private backend: WebGLBackendLike | null = null;
   private container: HTMLElement | null = null;
   private canvasElement: CanvasLike | null = null;
   private theme: RendererThemeTokens = createRendererThemeTokens("dark");
+  private activeBackdropMode: BackdropMode = "solid";
   private callbacks: RendererCallbacks = {};
   private mountReducedMotion = false;
   private viewportWidth = 800;
@@ -379,6 +652,7 @@ export class OntologySceneRenderer implements RendererAdapter {
   private nodeEntryMap = new Map<string, NodeRenderEntry>();
   private edgeEntries: EdgeRenderEntry[] = [];
   private edgeMaterials: Record<EdgeRelationKind, EdgeMaterialGroup> | null = null;
+  private edgeGlowMaterials: Record<EdgeRelationKind, EdgeGlowMaterialGroup> | null = null;
 
   private activePointer: PointerInteractionState | null = null;
   private lastHoveredNodeId: string | null = null;
@@ -418,7 +692,13 @@ export class OntologySceneRenderer implements RendererAdapter {
 
     this.topLight.position.set(240, 480, 320);
     this.bottomLight.position.set(-240, -420, -240);
-    this.scene.add(this.ambientLight, this.topLight, this.bottomLight, this.contentGroup);
+    this.scene.add(
+      this.ambientLight,
+      this.topLight,
+      this.bottomLight,
+      this.backdropGroup,
+      this.contentGroup,
+    );
     this.scene.background = new THREE.Color(this.theme.backgroundColor);
   }
 
@@ -653,30 +933,155 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.renderFrame();
   }
 
+  private getEffectiveClearColor(): string {
+    const mode = this.theme.backdropMode ?? "solid";
+    if (mode === "space") {
+      return "#000000";
+    }
+    if (mode === "sky") {
+      return "#4ca3ef";
+    }
+    return this.theme.backgroundColor;
+  }
+
+  private usesAdditiveGlow(): boolean {
+    const backdrop = this.theme.backdropMode ?? "solid";
+    if (backdrop === "sky") {
+      return false;
+    }
+    if (backdrop === "space") {
+      return true;
+    }
+    return this.theme.mode !== "light";
+  }
+
+  private clearBackdropObjects(): void {
+    for (const obj of [...this.backdropGroup.children]) {
+      this.backdropGroup.remove(obj);
+    }
+    for (const geom of Array.from(this.backdropGeometries)) {
+      geom.dispose();
+      this.backdropGeometries.delete(geom);
+    }
+    for (const mat of Array.from(this.backdropMaterials)) {
+      mat.dispose();
+      this.backdropMaterials.delete(mat);
+    }
+    for (const tex of Array.from(this.backdropTextures)) {
+      tex.dispose();
+      this.backdropTextures.delete(tex);
+    }
+  }
+
+  private rebuildBackdrop(mode: BackdropMode): void {
+    this.clearBackdropObjects();
+    this.activeBackdropMode = mode;
+
+    if (mode === "solid" || this.isDisposed) {
+      return;
+    }
+
+    const domeGeom = new THREE.SphereGeometry(BACKDROP_DOME_RADIUS, 32, 24);
+    this.backdropGeometries.add(domeGeom);
+
+    const texture =
+      mode === "space" ? createSpaceBackdropTexture() : createSkyBackdropTexture();
+    if (texture) {
+      this.backdropTextures.add(texture);
+    }
+
+    const domeMat = new THREE.MeshBasicMaterial({
+      color: texture ? 0xffffff : mode === "space" ? "#000000" : "#4ca3ef",
+      map: texture ?? null,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.backdropMaterials.add(domeMat);
+
+    const domeMesh = new THREE.Mesh(domeGeom, domeMat);
+    domeMesh.raycast = () => {};
+    this.backdropGroup.add(domeMesh);
+
+    if (mode === "space") {
+      const starGeom = new THREE.BufferGeometry();
+      starGeom.setAttribute(
+        "position",
+        new THREE.BufferAttribute(createSeededStarfieldPositions(560), 3),
+      );
+      this.backdropGeometries.add(starGeom);
+
+      const starMat = new THREE.PointsMaterial({
+        color: "#e2e8f0",
+        size: 1.5,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      this.backdropMaterials.add(starMat);
+
+      const stars = new THREE.Points(starGeom, starMat);
+      stars.raycast = () => {};
+      this.backdropGroup.add(stars);
+    }
+  }
+
   setTheme(theme: RendererThemeTokens): void {
+    const nextBackdrop: BackdropMode = theme.backdropMode ?? "solid";
+    const backdropChanged = nextBackdrop !== this.activeBackdropMode;
+
     this.theme = {
       mode: theme.mode,
       backgroundColor: theme.backgroundColor,
+      backdropMode: nextBackdrop,
+      neonGlow: Boolean(theme.neonGlow),
       plateColors: { ...theme.plateColors },
       edgeColors: { ...theme.edgeColors },
       highlightColor: theme.highlightColor,
     };
 
-    this.scene.background = new THREE.Color(this.theme.backgroundColor);
+    if (backdropChanged || (nextBackdrop !== "solid" && this.backdropGroup.children.length === 0)) {
+      this.rebuildBackdrop(nextBackdrop);
+    }
+
+    const clearColor = this.getEffectiveClearColor();
+    this.scene.background = new THREE.Color(clearColor);
     if (this.backend && !this.isContextLost) {
-      this.backend.setClearColor(this.theme.backgroundColor, 1);
+      this.backend.setClearColor(clearColor, 1);
     }
 
     for (const [tier, plate] of this.plateEntries.entries()) {
       const hex = this.theme.plateColors[tier];
       plate.material.color.set(hex);
       plate.borderMaterial.color.set(hex);
+      plate.borderMaterial.opacity = this.theme.neonGlow ? 0.88 : 0.45;
+
+      if (plate.labelMaterial) {
+        const tierLabel =
+          ONTOLOGY_TIERS.find((spec) => spec.tier === tier)?.label ?? `Tier ${tier}`;
+        const nextTexture = createPlateLabelTexture(tierLabel, hex, this.theme.mode);
+        if (nextTexture) {
+          if (plate.labelTexture) {
+            plate.labelTexture.dispose();
+            this.trackedTextures.delete(plate.labelTexture);
+          }
+          this.trackTexture(nextTexture);
+          plate.labelMaterial.map = nextTexture;
+          plate.labelMaterial.needsUpdate = true;
+          plate.labelTexture = nextTexture;
+        }
+      }
     }
     for (const sg of this.subgraphEntries) {
       const hex = this.theme.plateColors[sg.geometry.tier];
       sg.material.color.set(hex);
       sg.borderMaterial.color.set(hex);
     }
+
+    const neon = Boolean(this.theme.neonGlow);
+    const useAdditive = this.usesAdditiveGlow();
+    const coreMix = neon ? 0.48 : 0;
 
     if (this.edgeMaterials) {
       for (const kind of EDGE_RELATION_KINDS) {
@@ -687,6 +1092,37 @@ export class OntologySceneRenderer implements RendererAdapter {
         group.highlighted.color.set(
           kind === "cross-tier" ? this.theme.highlightColor : hex,
         );
+        if (coreMix > 0) {
+          this.tempColor.set("#ffffff");
+          group.normal.color.lerp(this.tempColor, coreMix);
+          group.highlighted.color.lerp(this.tempColor, coreMix);
+        }
+        group.normal.opacity = neon
+          ? 0.96
+          : kind === "intra-graph"
+            ? 0.5
+            : kind === "inter-graph"
+              ? 0.78
+              : 0.85;
+      }
+    }
+
+    if (this.edgeGlowMaterials) {
+      const targetBlending = useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending;
+      for (const kind of EDGE_RELATION_KINDS) {
+        const hex = getEdgeColorHex(this.theme, kind);
+        const glowGroup = this.edgeGlowMaterials[kind];
+        (glowGroup.normal.uniforms.uColor.value as THREE.Color).set(hex);
+        (glowGroup.dimmed.uniforms.uColor.value as THREE.Color).set(hex);
+        (glowGroup.highlighted.uniforms.uColor.value as THREE.Color).set(
+          kind === "cross-tier" ? this.theme.highlightColor : hex,
+        );
+        for (const mat of [glowGroup.normal, glowGroup.highlighted, glowGroup.dimmed]) {
+          if (mat.blending !== targetBlending) {
+            mat.blending = targetBlending;
+            mat.needsUpdate = true;
+          }
+        }
       }
     }
 
@@ -801,8 +1237,8 @@ export class OntologySceneRenderer implements RendererAdapter {
 
   getMetrics(): RendererMetrics {
     return {
-      activeGeometries: this.trackedGeometries.size,
-      activeMaterials: this.trackedMaterials.size,
+      activeGeometries: this.trackedGeometries.size + this.backdropGeometries.size,
+      activeMaterials: this.trackedMaterials.size + this.backdropMaterials.size,
       nodeCount: this.nodeEntryMap.size,
       edgeCount: this.edgeEntries.length,
       isDisposed: this.isDisposed,
@@ -821,6 +1257,7 @@ export class OntologySceneRenderer implements RendererAdapter {
 
     this.stopAnimationLoop();
     this.clearSceneObjects();
+    this.clearBackdropObjects();
     this.unmountBackendOnly();
 
     this.ambientLight.dispose();
@@ -862,6 +1299,11 @@ export class OntologySceneRenderer implements RendererAdapter {
     return mat;
   }
 
+  private trackTexture<T extends THREE.Texture>(tex: T): T {
+    this.trackedTextures.add(tex);
+    return tex;
+  }
+
   private clearSceneObjects(): void {
     for (const mesh of this.nodeMeshes) {
       mesh.dispose();
@@ -878,6 +1320,10 @@ export class OntologySceneRenderer implements RendererAdapter {
       mat.dispose();
       this.trackedMaterials.delete(mat);
     }
+    for (const tex of Array.from(this.trackedTextures)) {
+      tex.dispose();
+      this.trackedTextures.delete(tex);
+    }
 
     this.plateEntries.clear();
     this.subgraphEntries = [];
@@ -886,6 +1332,7 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.nodeEntryMap.clear();
     this.edgeEntries = [];
     this.edgeMaterials = null;
+    this.edgeGlowMaterials = null;
   }
 
   private buildSceneGraph(doc: OntologySceneDocument, layout: SceneLayoutResult): void {
@@ -920,12 +1367,40 @@ export class OntologySceneRenderer implements RendererAdapter {
       const border = new THREE.LineSegments(borderGeom, borderMat);
       plateMesh.add(border);
 
+      const tierLabel =
+        ONTOLOGY_TIERS.find((spec) => spec.tier === tier)?.label ?? `Tier ${tier}`;
+      const labelTexture = createPlateLabelTexture(tierLabel, hex, this.theme.mode);
+      let labelMaterial: THREE.SpriteMaterial | undefined;
+      if (labelTexture) {
+        this.trackTexture(labelTexture);
+        labelMaterial = this.trackMaterial(
+          new THREE.SpriteMaterial({
+            map: labelTexture,
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        const sprite = new THREE.Sprite(labelMaterial);
+        const spriteWidth = Math.min(180, Math.max(115, plate.width * 0.55));
+        const spriteHeight = spriteWidth * (112 / 768);
+        sprite.scale.set(spriteWidth, spriteHeight, 1);
+        sprite.position.set(
+          -plate.width / 2 + spriteWidth / 2,
+          PLATE_THICKNESS / 2 + spriteHeight / 2 + 4,
+          plate.depth / 2 + 12,
+        );
+        sprite.raycast = () => {};
+        plateMesh.add(sprite);
+      }
+
       this.contentGroup.add(plateMesh);
       this.plateEntries.set(tier, {
         geometry: plate,
         mesh: plateMesh,
         material: plateMat,
         borderMaterial: borderMat,
+        labelMaterial,
+        labelTexture: labelTexture ?? undefined,
       });
     }
 
@@ -1033,9 +1508,11 @@ export class OntologySceneRenderer implements RendererAdapter {
       }
     }
 
-    // 4) Curved 3D Cubic Bézier edges
+    // 4) Curved 3D Cubic Bézier edges + neon glow filament sheaths
     this.edgeMaterials = this.createEdgeMaterials();
+    this.edgeGlowMaterials = this.createEdgeGlowMaterials();
     const vertexCount = EDGE_SEGMENTS + 1;
+    const glowVertexCount = vertexCount * GLOW_RADIAL_SEGMENTS;
 
     for (const routed of layout.edges) {
       const sourceNode = layout.nodes[routed.source];
@@ -1049,6 +1526,22 @@ export class OntologySceneRenderer implements RendererAdapter {
       const posAttr = new THREE.BufferAttribute(positions, 3);
       geom.setAttribute("position", posAttr);
 
+      const glowPositions = new Float32Array(glowVertexCount * 3);
+      const glowNormals = new Float32Array(glowVertexCount * 3);
+      const glowGeom = this.trackGeometry(new THREE.BufferGeometry());
+      const glowPosAttr = new THREE.BufferAttribute(glowPositions, 3);
+      const glowNormAttr = new THREE.BufferAttribute(glowNormals, 3);
+      glowGeom.setAttribute("position", glowPosAttr);
+      glowGeom.setAttribute("normal", glowNormAttr);
+      glowGeom.setIndex(new THREE.BufferAttribute(SHARED_GLOW_TUBE_INDICES, 1));
+
+      const glowMesh = new THREE.Mesh(
+        glowGeom,
+        this.edgeGlowMaterials[routed.relationKind].normal,
+      );
+      glowMesh.visible = Boolean(this.theme.neonGlow);
+      glowMesh.raycast = () => {};
+
       const entry: EdgeRenderEntry = {
         routed,
         sourceTier: sourceNode.tier,
@@ -1057,6 +1550,13 @@ export class OntologySceneRenderer implements RendererAdapter {
         geometry: geom,
         positions,
         posAttr,
+        glowMesh,
+        glowGeometry: glowGeom,
+        glowPositions,
+        glowNormals,
+        glowPosAttr,
+        glowNormAttr,
+        glowRadius: routed.relationKind === "cross-tier" ? 2.4 : 1.75,
       };
       entry.line.userData = {
         hitKind: "edge",
@@ -1066,22 +1566,64 @@ export class OntologySceneRenderer implements RendererAdapter {
 
       this.sampleEdgeGeometry(entry, layout.plates, this.currentElevations);
       this.contentGroup.add(entry.line);
+      this.contentGroup.add(entry.glowMesh);
       this.edgeEntries.push(entry);
     }
+  }
+
+  private createEdgeGlowMaterials(): Record<EdgeRelationKind, EdgeGlowMaterialGroup> {
+    const intraHex = getEdgeColorHex(this.theme, "intra-graph");
+    const interHex = getEdgeColorHex(this.theme, "inter-graph");
+    const crossHex = getEdgeColorHex(this.theme, "cross-tier");
+    const useAdditive = this.usesAdditiveGlow();
+
+    return {
+      "intra-graph": {
+        normal: this.trackMaterial(createFilamentGlowMaterial(intraHex, 0.36, useAdditive)),
+        highlighted: this.trackMaterial(createFilamentGlowMaterial(intraHex, 0.62, useAdditive)),
+        dimmed: this.trackMaterial(createFilamentGlowMaterial(intraHex, 0.08, useAdditive)),
+      },
+      "inter-graph": {
+        normal: this.trackMaterial(createFilamentGlowMaterial(interHex, 0.44, useAdditive)),
+        highlighted: this.trackMaterial(createFilamentGlowMaterial(interHex, 0.72, useAdditive)),
+        dimmed: this.trackMaterial(createFilamentGlowMaterial(interHex, 0.09, useAdditive)),
+      },
+      "cross-tier": {
+        normal: this.trackMaterial(createFilamentGlowMaterial(crossHex, 0.48, useAdditive)),
+        highlighted: this.trackMaterial(
+          createFilamentGlowMaterial(this.theme.highlightColor, 0.78, useAdditive),
+        ),
+        dimmed: this.trackMaterial(createFilamentGlowMaterial(crossHex, 0.1, useAdditive)),
+      },
+    };
   }
 
   private createEdgeMaterials(): Record<EdgeRelationKind, EdgeMaterialGroup> {
     const intraHex = getEdgeColorHex(this.theme, "intra-graph");
     const interHex = getEdgeColorHex(this.theme, "inter-graph");
     const crossHex = getEdgeColorHex(this.theme, "cross-tier");
+    const neon = Boolean(this.theme.neonGlow);
+    const white = new THREE.Color("#ffffff");
+    const mixNeon = (hex: string): THREE.Color => {
+      const color = new THREE.Color(hex);
+      return neon ? color.lerp(white, 0.48) : color;
+    };
 
     return {
       "intra-graph": {
         normal: this.trackMaterial(
-          new THREE.LineBasicMaterial({ color: intraHex, transparent: true, opacity: 0.5 }),
+          new THREE.LineBasicMaterial({
+            color: mixNeon(intraHex),
+            transparent: true,
+            opacity: neon ? 0.96 : 0.5,
+          }),
         ),
         highlighted: this.trackMaterial(
-          new THREE.LineBasicMaterial({ color: intraHex, transparent: true, opacity: 1.0 }),
+          new THREE.LineBasicMaterial({
+            color: mixNeon(intraHex),
+            transparent: true,
+            opacity: 1.0,
+          }),
         ),
         dimmed: this.trackMaterial(
           new THREE.LineBasicMaterial({ color: intraHex, transparent: true, opacity: 0.12 }),
@@ -1090,16 +1632,16 @@ export class OntologySceneRenderer implements RendererAdapter {
       "inter-graph": {
         normal: this.trackMaterial(
           new THREE.LineDashedMaterial({
-            color: interHex,
+            color: mixNeon(interHex),
             dashSize: 5,
             gapSize: 3,
             transparent: true,
-            opacity: 0.78,
+            opacity: neon ? 0.96 : 0.78,
           }),
         ),
         highlighted: this.trackMaterial(
           new THREE.LineDashedMaterial({
-            color: interHex,
+            color: mixNeon(interHex),
             dashSize: 5,
             gapSize: 3,
             transparent: true,
@@ -1118,11 +1660,15 @@ export class OntologySceneRenderer implements RendererAdapter {
       },
       "cross-tier": {
         normal: this.trackMaterial(
-          new THREE.LineBasicMaterial({ color: crossHex, transparent: true, opacity: 0.85 }),
+          new THREE.LineBasicMaterial({
+            color: mixNeon(crossHex),
+            transparent: true,
+            opacity: neon ? 0.96 : 0.85,
+          }),
         ),
         highlighted: this.trackMaterial(
           new THREE.LineBasicMaterial({
-            color: this.theme.highlightColor,
+            color: mixNeon(this.theme.highlightColor),
             transparent: true,
             opacity: 1.0,
           }),
@@ -1171,6 +1717,81 @@ export class OntologySceneRenderer implements RendererAdapter {
     if (entry.routed.relationKind === "inter-graph") {
       entry.line.computeLineDistances();
     }
+
+    // Update tubular neon glow sheath positions & normals in-place
+    const radius = entry.glowRadius;
+    for (let i = 0; i < vertexCount; i += 1) {
+      const currIdx = i * 3;
+      this.tubeCurrPt.set(
+        entry.positions[currIdx],
+        entry.positions[currIdx + 1],
+        entry.positions[currIdx + 2],
+      );
+      if (i === 0) {
+        this.tubeNextPt.set(
+          entry.positions[3],
+          entry.positions[4],
+          entry.positions[5],
+        );
+        this.tubeTangent.subVectors(this.tubeNextPt, this.tubeCurrPt);
+      } else if (i === vertexCount - 1) {
+        const prevIdx = (i - 1) * 3;
+        this.tubePrevPt.set(
+          entry.positions[prevIdx],
+          entry.positions[prevIdx + 1],
+          entry.positions[prevIdx + 2],
+        );
+        this.tubeTangent.subVectors(this.tubeCurrPt, this.tubePrevPt);
+      } else {
+        const prevIdx = (i - 1) * 3;
+        const nextIdx = (i + 1) * 3;
+        this.tubePrevPt.set(
+          entry.positions[prevIdx],
+          entry.positions[prevIdx + 1],
+          entry.positions[prevIdx + 2],
+        );
+        this.tubeNextPt.set(
+          entry.positions[nextIdx],
+          entry.positions[nextIdx + 1],
+          entry.positions[nextIdx + 2],
+        );
+        this.tubeTangent.subVectors(this.tubeNextPt, this.tubePrevPt);
+      }
+
+      if (this.tubeTangent.lengthSq() <= 1e-10) {
+        this.tubeTangent.set(0, 1, 0);
+      } else {
+        this.tubeTangent.normalize();
+      }
+
+      const refAxis =
+        Math.abs(this.tubeTangent.y) < 0.9
+          ? this.tubeFallbackUp
+          : this.tubeFallbackRight;
+      this.tubeNormal.crossVectors(this.tubeTangent, refAxis).normalize();
+      this.tubeBinormal.crossVectors(this.tubeTangent, this.tubeNormal).normalize();
+
+      for (let j = 0; j < GLOW_RADIAL_SEGMENTS; j += 1) {
+        const theta = (j / GLOW_RADIAL_SEGMENTS) * Math.PI * 2;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+        const nx = this.tubeNormal.x * cosT + this.tubeBinormal.x * sinT;
+        const ny = this.tubeNormal.y * cosT + this.tubeBinormal.y * sinT;
+        const nz = this.tubeNormal.z * cosT + this.tubeBinormal.z * sinT;
+
+        const outIdx = (i * GLOW_RADIAL_SEGMENTS + j) * 3;
+        entry.glowNormals[outIdx] = nx;
+        entry.glowNormals[outIdx + 1] = ny;
+        entry.glowNormals[outIdx + 2] = nz;
+        entry.glowPositions[outIdx] = this.tubeCurrPt.x + nx * radius;
+        entry.glowPositions[outIdx + 1] = this.tubeCurrPt.y + ny * radius;
+        entry.glowPositions[outIdx + 2] = this.tubeCurrPt.z + nz * radius;
+      }
+    }
+
+    entry.glowPosAttr.needsUpdate = true;
+    entry.glowNormAttr.needsUpdate = true;
+    entry.glowGeometry.computeBoundingSphere();
   }
 
   private applyCurrentElevationsToScene(): void {
@@ -1302,6 +1923,7 @@ export class OntologySceneRenderer implements RendererAdapter {
     }
 
     if (this.edgeMaterials) {
+      const glowEnabled = Boolean(this.theme.neonGlow);
       for (const edgeEntry of this.edgeEntries) {
         const srcEntry = this.nodeEntryMap.get(edgeEntry.routed.source);
         const dstEntry = this.nodeEntryMap.get(edgeEntry.routed.target);
@@ -1309,17 +1931,28 @@ export class OntologySceneRenderer implements RendererAdapter {
           Boolean(srcEntry && this.isNodeVisible(srcEntry.node)) &&
           Boolean(dstEntry && this.isNodeVisible(dstEntry.node));
         edgeEntry.line.visible = visible;
+        edgeEntry.glowMesh.visible = visible && glowEnabled;
 
         if (!visible) {
           continue;
         }
         const group = this.edgeMaterials[edgeEntry.routed.relationKind];
+        const glowGroup = this.edgeGlowMaterials?.[edgeEntry.routed.relationKind];
         if (!hasActiveSelection) {
           edgeEntry.line.material = group.normal;
+          if (glowGroup) {
+            edgeEntry.glowMesh.material = glowGroup.normal;
+          }
         } else if (highlightedEdges.has(edgeEntry.routed.id)) {
           edgeEntry.line.material = group.highlighted;
+          if (glowGroup) {
+            edgeEntry.glowMesh.material = glowGroup.highlighted;
+          }
         } else {
           edgeEntry.line.material = group.dimmed;
+          if (glowGroup) {
+            edgeEntry.glowMesh.material = glowGroup.dimmed;
+          }
         }
       }
     }

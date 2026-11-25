@@ -13,14 +13,21 @@ import {
 } from "lumagrid";
 import { buildHospitalitySampleDocument } from "../ingest/hospitalitySample";
 import { DEFAULT_INGEST_LIMITS, parseJsonIr } from "../ingest/loader";
+import { parseTurtleSubset } from "../ingest/turtleLoader";
 import { computeSceneLayout } from "../layout/plateTreeLayout";
-import type { OntologySceneDocument } from "../model/ontologyGraph";
+import {
+  ONTOLOGY_TIERS,
+  type OntologySceneDocument,
+} from "../model/ontologyGraph";
 import type { CameraPreset } from "../scene/cameraContract";
 import type {
+  BackdropMode,
   RendererAdapter,
   RendererThemeTokens,
 } from "../scene/rendererAdapter";
+import { EditorStubPanel } from "./EditorStubPanel";
 import { NodeInspectorPanel } from "./NodeInspectorPanel";
+import { StackManagerPanel } from "./StackManagerPanel";
 import { TierAnalyticsPanel } from "./TierAnalyticsPanel";
 import {
   handleVisualizerKeyDown,
@@ -65,6 +72,7 @@ const CAMERA_PRESETS: readonly { readonly id: CameraPreset; readonly label: stri
   { id: "isometric", label: "Iso" },
   { id: "top-plate", label: "Top" },
   { id: "side-tree", label: "Side" },
+  { id: "crown-up", label: "Crown-Up" },
   { id: "roots-up", label: "Roots-Up" },
 ];
 
@@ -72,6 +80,12 @@ const THEME_MODES: readonly ("dark" | "light" | "neon")[] = [
   "dark",
   "light",
   "neon",
+];
+
+const BACKDROP_MODES: readonly { readonly id: BackdropMode; readonly label: string }[] = [
+  { id: "solid", label: "Solid" },
+  { id: "space", label: "Outer Space" },
+  { id: "sky", label: "Blue Sky" },
 ];
 
 /** Resolves a lumagrid ThemeDefinition from the visualizer theme mode. */
@@ -87,14 +101,18 @@ export function resolveLumagridTheme(
   return darkTheme;
 }
 
-/** Builds renderer-compatible color tokens matching the active theme mode. */
+/** Builds renderer-compatible color tokens matching the active theme, backdrop, and neon glow state. */
 export function getRendererThemeTokens(
   mode: "dark" | "light" | "neon",
+  backdropMode: BackdropMode = "solid",
+  neonGlow = false,
 ): RendererThemeTokens {
   if (mode === "light") {
     return {
       mode: "light",
       backgroundColor: "#f3f4f6",
+      backdropMode,
+      neonGlow,
       plateColors: {
         1: "#2563eb",
         2: "#0891b2",
@@ -113,6 +131,8 @@ export function getRendererThemeTokens(
     return {
       mode: "neon",
       backgroundColor: "#050714",
+      backdropMode,
+      neonGlow,
       plateColors: {
         1: "#00bbf9",
         2: "#9b5de5",
@@ -130,6 +150,8 @@ export function getRendererThemeTokens(
   return {
     mode: "dark",
     backgroundColor: "#0f172a",
+    backdropMode,
+    neonGlow,
     plateColors: {
       1: "#4e9af7",
       2: "#4dc4be",
@@ -164,6 +186,8 @@ export function VisualizerShell({
     hoverNode,
     toggleTier,
     setTheme,
+    setBackdrop,
+    toggleNeonGlow,
     setDocument,
     setError,
     setContextLost,
@@ -174,11 +198,12 @@ export function VisualizerShell({
   const rendererRef = useRef<RendererAdapter | null>(null);
   const [tiltDeg, setTiltDeg] = useState(0);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [leftTab, setLeftTab] = useState<"analytics" | "stack" | "editor">("analytics");
 
   const activeTheme = resolveLumagridTheme(state.themeMode);
   const rendererTheme = useMemo(
-    () => getRendererThemeTokens(state.themeMode),
-    [state.themeMode],
+    () => getRendererThemeTokens(state.themeMode, state.backdropMode, state.neonGlow),
+    [state.themeMode, state.backdropMode, state.neonGlow],
   );
 
   const layoutBounds = useMemo(
@@ -336,6 +361,9 @@ export function VisualizerShell({
   }, [dispatch, layoutBounds, state.orientation]);
 
   const handlePresetClick = (preset: CameraPreset) => {
+    if (preset === "crown-up") {
+      setOrientation("tier4-crown");
+    }
     setCameraPreset(preset);
     rendererRef.current?.applyCameraPreset(preset);
     const camera = rendererRef.current?.getCameraController();
@@ -383,7 +411,9 @@ export function VisualizerShell({
     }
     try {
       const text = await file.text();
-      const parsed = parseJsonIr(text);
+      const isTurtle =
+        file.name.toLowerCase().endsWith(".ttl") || !text.trimStart().startsWith("{");
+      const parsed = isTurtle ? parseTurtleSubset(text) : parseJsonIr(text);
       if (parsed.ok) {
         setDocument(parsed.value);
       } else {
@@ -397,6 +427,11 @@ export function VisualizerShell({
 
   const flipLabel =
     state.orientation === "tier4-crown" ? "Tier 4: Crown" : "Tier 4: Roots";
+
+  const orderedTiers =
+    state.orientation === "tier4-crown"
+      ? [...ONTOLOGY_TIERS].reverse()
+      : ONTOLOGY_TIERS;
 
   return (
     <ThemeProvider theme={activeTheme}>
@@ -480,8 +515,8 @@ export function VisualizerShell({
               <input
                 type="range"
                 aria-label="Horizon tilt"
-                min={-90}
-                max={90}
+                min={-180}
+                max={180}
                 value={tiltDeg}
                 onChange={handleTiltChange}
               />
@@ -565,6 +600,57 @@ export function VisualizerShell({
               })}
             </div>
 
+            <div role="group" aria-label="Backdrop" style={{ display: "flex", gap: "4px" }}>
+              {BACKDROP_MODES.map((backdrop) => {
+                const active = state.backdropMode === backdrop.id;
+                return (
+                  <button
+                    key={backdrop.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setBackdrop(backdrop.id)}
+                    style={{
+                      padding: "4px 8px",
+                      fontSize: "12px",
+                      borderRadius: "4px",
+                      border: `1px solid ${activeTheme.surface.border}`,
+                      background: active
+                        ? activeTheme.colors.categorical[3]
+                        : "transparent",
+                      color: active
+                        ? activeTheme.text.inverse
+                        : activeTheme.text.primary,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {backdrop.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              aria-pressed={state.neonGlow}
+              onClick={toggleNeonGlow}
+              title="Toggle luminous neon color emanation around line filaments"
+              style={{
+                padding: "4px 10px",
+                fontSize: "12px",
+                fontWeight: 600,
+                borderRadius: "4px",
+                border: `1px solid ${
+                  state.neonGlow ? "#00f5d4" : activeTheme.surface.border
+                }`,
+                background: state.neonGlow ? "rgba(0, 245, 212, 0.16)" : "transparent",
+                boxShadow: state.neonGlow ? "0 0 10px rgba(0, 245, 212, 0.45)" : "none",
+                color: activeTheme.text.primary,
+                cursor: "pointer",
+              }}
+            >
+              Neon Glow
+            </button>
+
             <label
               style={{
                 padding: "4px 8px",
@@ -574,10 +660,10 @@ export function VisualizerShell({
                 cursor: "pointer",
               }}
             >
-              Load JSON-IR
+              Load (.json / .ttl)
               <input
                 type="file"
-                accept=".json,application/json"
+                accept=".json,.ttl,application/json,text/turtle"
                 onChange={handleFileUpload}
                 style={{ display: "none" }}
               />
@@ -629,18 +715,139 @@ export function VisualizerShell({
           style={{
             flex: 1,
             display: "grid",
-            gridTemplateColumns: "280px 1fr 340px",
+            gridTemplateColumns: "310px 1fr 340px",
             gap: "12px",
             padding: "12px",
             minHeight: "540px",
           }}
         >
-          <aside aria-label="Tier Analytics">
-            <TierAnalyticsPanel
-              document={state.document}
-              visibleTiers={state.visibleTiers}
-              onToggleTier={toggleTier}
-            />
+          <aside aria-label="Tier Analytics and Stack" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <div role="tablist" aria-label="Left sidebar mode" style={{ display: "flex", gap: "6px" }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "analytics"}
+                onClick={() => setLeftTab("analytics")}
+                style={{
+                  flex: 1,
+                  padding: "6px 10px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "6px",
+                  border: `1px solid ${activeTheme.surface.border}`,
+                  background:
+                    leftTab === "analytics"
+                      ? activeTheme.colors.categorical[0]
+                      : "transparent",
+                  color:
+                    leftTab === "analytics"
+                      ? activeTheme.text.inverse
+                      : activeTheme.text.primary,
+                  cursor: "pointer",
+                }}
+              >
+                Analytics
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "stack"}
+                onClick={() => setLeftTab("stack")}
+                style={{
+                  flex: 1,
+                  padding: "6px 10px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "6px",
+                  border: `1px solid ${activeTheme.surface.border}`,
+                  background:
+                    leftTab === "stack"
+                      ? activeTheme.colors.categorical[0]
+                      : "transparent",
+                  color:
+                    leftTab === "stack"
+                      ? activeTheme.text.inverse
+                      : activeTheme.text.primary,
+                  cursor: "pointer",
+                }}
+              >
+                Stack &amp; KGs
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "editor"}
+                onClick={() => setLeftTab("editor")}
+                style={{
+                  flex: 1,
+                  padding: "6px 10px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "6px",
+                  border: `1px solid ${activeTheme.surface.border}`,
+                  background:
+                    leftTab === "editor"
+                      ? activeTheme.colors.categorical[0]
+                      : "transparent",
+                  color:
+                    leftTab === "editor"
+                      ? activeTheme.text.inverse
+                      : activeTheme.text.primary,
+                  cursor: "pointer",
+                }}
+              >
+                Editor
+              </button>
+            </div>
+
+            {leftTab === "analytics" ? (
+              <TierAnalyticsPanel
+                document={state.document}
+                visibleTiers={state.visibleTiers}
+                onToggleTier={toggleTier}
+              />
+            ) : leftTab === "stack" ? (
+              <StackManagerPanel
+                stack={state.stack}
+                document={state.document}
+                prunedEdgeCount={state.prunedEdgeCount}
+                onSwapFoundation={(mod, bridgeLinks) =>
+                  dispatch({ type: "SWAP_FOUNDATION", module: mod, bridgeLinks })
+                }
+                onLoadTierModule={(tier, mod, mode, externalLinks) =>
+                  dispatch({
+                    type: "ADD_OR_REPLACE_MODULE",
+                    tier,
+                    module: mod,
+                    mode,
+                    externalLinks,
+                  })
+                }
+                onRemoveTierModule={(tier, moduleId) =>
+                  dispatch({ type: "REMOVE_MODULE", tier, moduleId })
+                }
+                onCreateKnowledgeGraph={(input) =>
+                  dispatch({ type: "CREATE_KG", input })
+                }
+                onAddKnowledgeGraphNode={(input) =>
+                  dispatch({ type: "ADD_KG_NODE", input })
+                }
+                onLinkNodes={(input) => dispatch({ type: "LINK_NODES", input })}
+                onLoadStack={(nextStack) =>
+                  dispatch({ type: "LOAD_STACK", stack: nextStack })
+                }
+                onResetDefaultStack={() =>
+                  dispatch({ type: "RESET_DEFAULT_STACK" })
+                }
+                onError={(message) => setError(message)}
+              />
+            ) : (
+              <EditorStubPanel
+                stack={state.stack}
+                document={state.document}
+                selectedNodeId={state.selectedNodeId}
+              />
+            )}
           </aside>
 
           <section
@@ -654,6 +861,61 @@ export function VisualizerShell({
               background: rendererTheme.backgroundColor,
             }}
           >
+            <div
+              data-testid="viewport-tier-labels"
+              aria-label="Ontology Tier Stack"
+              style={{
+                position: "absolute",
+                top: "12px",
+                left: "12px",
+                zIndex: 2,
+                pointerEvents: "none",
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                padding: "10px 12px",
+                borderRadius: "8px",
+                border: `1px solid ${activeTheme.surface.border}`,
+                background:
+                  state.themeMode === "light" || state.backdropMode === "sky"
+                    ? "rgba(255, 255, 255, 0.88)"
+                    : "rgba(15, 23, 42, 0.84)",
+                backdropFilter: "blur(6px)",
+                fontSize: "12px",
+                fontWeight: 600,
+              }}
+            >
+              {orderedTiers.map((spec) => {
+                const visible = state.visibleTiers[spec.tier];
+                return (
+                  <div
+                    key={spec.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      opacity: visible ? 1 : 0.42,
+                      color:
+                        state.themeMode === "light" || state.backdropMode === "sky"
+                          ? "#0f172a"
+                          : activeTheme.text.primary,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: "10px",
+                        height: "10px",
+                        borderRadius: "2px",
+                        background: rendererTheme.plateColors[spec.tier],
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{spec.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+
             <div
               ref={viewportRef}
               data-testid="ontology-viewport"

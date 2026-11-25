@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as VisualizerShell & Store
+    participant Ingest as stackIo / stackComposer
+    participant Layout as plateTreeLayout
+    participant Renderer as OntologySceneRenderer
+    participant Camera as CameraController
+    participant Model as ontologyGraph
+    participant Inspector as NodeInspectorPanel
+
+    User->>UI: Upload file or select default stack
+    UI->>Ingest: loadStackFromString(raw) / buildDefaultOntologyStack()
+    Ingest->>Ingest: composeStack(stack) & validateSceneDocument(doc)
+    Ingest-->>UI: ComposedStackResult (OntologySceneDocument)
+    UI->>Renderer: setDocument(document)
+    Renderer->>Layout: computeSceneLayout(doc, layoutConfig)
+    Layout-->>Renderer: SceneLayoutResult (plates, subgraphs, nodes, edges)
+    Renderer->>Renderer: buildSceneGraph() & renderFrame()
+
+    User->>Renderer: pointerdown + pointerup (travel <= 4px)
+    Renderer->>Camera: isPointerClick(downX, downY, upX, upY, 4)
+    Camera-->>Renderer: true (click, not drag)
+    Renderer->>Renderer: pickAtScreenPoint(clientX, clientY)
+    Renderer-->>UI: callbacks.onSelectNode(nodeId)
+    UI->>UI: dispatch(SELECT_NODE) & setSelection()
+    UI->>Inspector: render with selectedNodeId
+    Inspector->>Model: getNodeDetail(document, selectedNodeId)
+    Model-->>Inspector: NodeDetailSnapshot (incoming, outgoing, tierLineage)
+    Inspector-->>User: Display node metadata & navigable links
+
+    User->>UI: Press "F" key
+    UI->>UI: handleVisualizerKeyDown("f") -> TOGGLE_ORIENTATION
+    UI->>Renderer: setOrientation(nextOrientation, reducedMotion)
+    loop Flip transition (450ms unless reducedMotion)
+        Renderer->>Layout: stepAnimation() -> interpolatePlateElevations(from, to, t)
+        Layout-->>Renderer: Interpolated tier Y elevations
+        Renderer->>Renderer: applyCurrentElevationsToScene() & renderFrame()
+    end

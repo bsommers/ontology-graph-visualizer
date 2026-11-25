@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="bg-obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040612" />
+      <stop offset="55%" stop-color="#091229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="accent-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e9af7" />
+      <stop offset="35%" stop-color="#00e5ff" />
+      <stop offset="70%" stop-color="#00ff9d" />
+      <stop offset="100%" stop-color="#f5a442" />
+    </linearGradient>
+    <pattern id="cyber-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14264d" stroke-width="1" />
+    </pattern>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg-obsidian)" />
+  <rect width="1024" height="1024" fill="url(#cyber-grid)" opacity="0.45" />
+  <circle cx="512" cy="512" r="380" fill="#00e5ff" opacity="0.08" filter="url(#soft-glow)" />
+  <polygon points="512.0,90.8 876.8,301.4 876.8,722.6 512.0,933.2 147.2,722.6 147.2,301.4" fill="#070f24" stroke="#00e5ff" stroke-width="27.3" stroke-linejoin="round" />
+  <polygon points="685.5,211.4 859.1,512.0 685.5,812.6 338.5,812.6 164.9,512.0 338.4,211.4" fill="none" stroke="#38bdf8" stroke-width="7.8" stroke-dasharray="19.5 15.6" opacity="0.55" />
+  <line x1="512.0" y1="344.3" x2="512.0" y2="679.7" stroke="#00ff9d" stroke-width="15.6" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 449.2 359.9 C 404.4 473.0, 565.8 551.0, 462.7 664.1" fill="none" stroke="#00e5ff" stroke-width="10.7" opacity="0.82" />
+  <path d="M 574.8 359.9 C 619.6 473.0, 458.2 551.0, 561.3 664.1" fill="none" stroke="#00e5ff" stroke-width="10.7" opacity="0.82" />
+  <polygon points="512.0,293.6 730.4,359.9 512.0,426.2 293.6,359.9" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="23.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="402.8" cy="359.9" r="18.5" fill="#f5a442" />
+  <circle cx="512.0" cy="359.9" r="18.5" fill="#f5a442" />
+  <circle cx="621.2" cy="359.9" r="18.5" fill="#f5a442" />
+  <polygon points="512.0,395.0 730.4,461.3 512.0,527.6 293.6,461.3" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="23.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="402.8" cy="461.3" r="18.5" fill="#00e5ff" />
+  <circle cx="512.0" cy="461.3" r="18.5" fill="#00e5ff" />
+  <circle cx="621.2" cy="461.3" r="18.5" fill="#00e5ff" />
+  <polygon points="512.0,496.4 730.4,562.7 512.0,629.0 293.6,562.7" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="23.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="402.8" cy="562.7" r="18.5" fill="#4dc4be" />
+  <circle cx="512.0" cy="562.7" r="18.5" fill="#4dc4be" />
+  <circle cx="621.2" cy="562.7" r="18.5" fill="#4dc4be" />
+  <polygon points="512.0,597.8 730.4,664.1 512.0,730.4 293.6,664.1" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="23.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="402.8" cy="664.1" r="18.5" fill="#4e9af7" />
+  <circle cx="512.0" cy="664.1" r="18.5" fill="#4e9af7" />
+  <circle cx="621.2" cy="664.1" r="18.5" fill="#4e9af7" />
+</svg>

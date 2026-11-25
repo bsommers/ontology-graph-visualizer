@@ -27,6 +27,27 @@ export type {
 } from "./model/ontologyGraph";
 
 export {
+  addNodeToKnowledgeGraph,
+  addOrReplaceTierModule,
+  composeStack,
+  createKnowledgeGraph,
+  extractStackFromDocument,
+  linkStackNodes,
+  removeTierModule,
+  swapFoundationModule,
+  unlinkStackEdge,
+} from "./model/stackComposer";
+export type {
+  AddKnowledgeGraphNodeInput,
+  ComposedStackResult,
+  CreateKnowledgeGraphInput,
+  LinkStackNodesInput,
+  OntologyLayerModule,
+  OntologyStackState,
+  StackMutationResult,
+} from "./model/stackComposer";
+
+export {
   DEFAULT_INGEST_LIMITS,
   jsonIrLoader,
   parseJsonIr,
@@ -38,6 +59,27 @@ export type {
   ParseResult,
 } from "./ingest/loader";
 export { buildHospitalitySampleDocument } from "./ingest/hospitalitySample";
+export { parseOntologyModule } from "./ingest/moduleLoader";
+export type {
+  ParseOntologyModuleOptions,
+  ParsedModuleBundle,
+} from "./ingest/moduleLoader";
+export {
+  TIER1_FOUNDATION_CATALOG,
+  TIER2_MIDDLE_CATALOG,
+  TIER3_DOMAIN_CATALOG,
+  buildDefaultOntologyStack,
+} from "./ingest/ontologyCatalog";
+export type { CatalogModuleEntry } from "./ingest/ontologyCatalog";
+export {
+  dumpStack,
+  loadStackFromString,
+  saveStackToJson,
+} from "./ingest/stackIo";
+export type {
+  OntologyStackBundle,
+  StackDumpFormat,
+} from "./ingest/stackIo";
 
 export {
   DEFAULT_LAYOUT_CONFIG,
@@ -71,6 +113,7 @@ export type {
 } from "./scene/cameraContract";
 
 export type {
+  BackdropMode,
   RendererAdapter,
   RendererCallbacks,
   RendererMetrics,

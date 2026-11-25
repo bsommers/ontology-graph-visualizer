@@ -1,0 +1,78 @@
+flowchart LR
+    RAW["raw_inputs/<br/>.ttl / .json payloads"]
+    OUT["output/<br/>stack-json / scene-ir / turtle / summary"]
+
+    subgraph NODE_PURE["Node-Pure Core (Zero DOM / WebGL Imports)"]
+        direction LR
+        subgraph INGEST["src/ingest/"]
+            LOADER["loader.ts<br/>parseJsonIr, sanitizeExternalUri"]
+            TTL["turtleLoader.ts<br/>parseTurtleSubset"]
+            MOD["moduleLoader.ts<br/>parseOntologyModule"]
+            CAT["ontologyCatalog.ts<br/>buildDefaultOntologyStack"]
+            SAMPLE["hospitalitySample.ts<br/>buildHospitalitySampleDocument"]
+            IO["stackIo.ts<br/>loadStackFromString, saveStackToJson, dumpStack"]
+        end
+
+        subgraph MODEL["src/model/"]
+            OG["ontologyGraph.ts<br/>validateSceneDocument, classifyEdge, getNodeDetail"]
+            SC["stackComposer.ts<br/>composeStack, extractStackFromDocument, swapFoundationModule"]
+        end
+
+        subgraph LAYOUT["src/layout/"]
+            PTL["plateTreeLayout.ts<br/>computeSceneLayout, computePlateElevations, interpolatePlateElevations"]
+        end
+
+        subgraph SCENE_PURE["src/scene/ (Pure Contracts & Math)"]
+            CAM["cameraContract.ts<br/>CameraController, isPointerClick"]
+            ADAPT["rendererAdapter.ts<br/>RendererAdapter, RendererThemeTokens"]
+        end
+    end
+
+    subgraph BROWSER["Browser / DOM / WebGL Boundary"]
+        direction LR
+        subgraph SCENE_WEBGL["src/scene/ (Three.js Backend)"]
+            RENDERER["OntologySceneRenderer.ts<br/>InstancedMesh, Bezier glow, BackdropMode"]
+        end
+
+        subgraph UI["src/ui/ + lumagrid"]
+            STORE["useVisualizerStore.ts<br/>visualizerReducer, handleVisualizerKeyDown"]
+            SHELL["VisualizerShell.tsx<br/>ThemeProvider, Toolbar, Viewport"]
+            INSP["NodeInspectorPanel.tsx<br/>WidgetContainer, lineage & edges"]
+            MGR["StackManagerPanel.tsx<br/>Tier module swap & KG editing"]
+            ANA["TierAnalyticsPanel.tsx<br/>lumagrid/transforms summaries"]
+            EDIT["EditorStubPanel.tsx<br/>KG authoring controls"]
+        end
+    end
+
+    RAW --> LOADER
+    RAW --> TTL
+    RAW --> IO
+    IO --> OUT
+
+    LOADER --> OG
+    TTL --> OG
+    MOD --> SC
+    CAT --> SC
+    SAMPLE --> OG
+    IO --> SC
+    IO --> OG
+
+    OG --> PTL
+    SC --> OG
+
+    PTL --> RENDERER
+    OG --> RENDERER
+    CAM --> RENDERER
+    ADAPT -.implements.-> RENDERER
+
+    OG --> STORE
+    SC --> STORE
+    CAT --> STORE
+    PTL --> SHELL
+    ADAPT --> SHELL
+    STORE --> SHELL
+    SHELL --> INSP
+    SHELL --> MGR
+    SHELL --> ANA
+    SHELL --> EDIT
+    SHELL -->|RendererAdapter| RENDERER

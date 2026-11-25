@@ -47,27 +47,66 @@ describe("pointer click vs drag disambiguation (TC-08)", () => {
   });
 });
 
-describe("CameraController navigation, bounds, tilt, and NaN resilience (TC-05, TC-08)", () => {
-  it("clamps polar, zoom distance, and tilt within CameraBounds", () => {
-    const cam = new CameraController();
+describe("CameraController navigation, 360-degree rotation, tilt, and NaN resilience (TC-05, TC-08)", () => {
+  it("supports unrestricted 360-degree rotation and roll while clamping zoom distance", () => {
+    const cam = new CameraController({
+      target: { x: 0, y: 0, z: 0 },
+      distance: 100,
+      azimuthRad: 0,
+      polarRad: Math.PI / 2,
+      tiltRad: 0,
+    });
 
-    const polarLow = cam.rotate(0, -100);
-    expect(polarLow.polarRad).toBe(DEFAULT_CAMERA_BOUNDS.minPolarRad);
-    const polarHigh = cam.rotate(0, 100);
-    expect(polarHigh.polarRad).toBe(DEFAULT_CAMERA_BOUNDS.maxPolarRad);
+    // Full 360-degree pitch over both poles returns cleanly without clamping or gimbal lock.
+    const stepPitch = Math.PI / 4;
+    for (let i = 0; i < 8; i += 1) {
+      const pose = cam.rotate(0, stepPitch);
+      const world = cam.toWorldTransform();
+      const forward = {
+        x: world.target.x - world.position.x,
+        y: world.target.y - world.position.y,
+        z: world.target.z - world.position.z,
+      };
+      expect(Number.isFinite(pose.polarRad)).toBe(true);
+      expect(vecLength(world.up)).toBeCloseTo(1, 6);
+      expect(dot(world.up, forward)).toBeCloseTo(0, 5);
+    }
+    const afterFullPitch = cam.toWorldTransform();
+    expect(afterFullPitch.position.x).toBeCloseTo(0, 5);
+    expect(afterFullPitch.position.y).toBeCloseTo(0, 5);
+    expect(afterFullPitch.position.z).toBeCloseTo(100, 5);
+    expect(afterFullPitch.up.y).toBeCloseTo(1, 5);
 
+    // Full 360-degree yaw rotation.
+    for (let i = 0; i < 8; i += 1) {
+      cam.rotate(Math.PI / 4, 0);
+    }
+    expect(cam.toWorldTransform().position.z).toBeCloseTo(100, 5);
+
+    // Full 360-degree roll tilt: PI inverts up, another PI restores +Y.
+    cam.tilt(Math.PI);
+    expect(cam.toWorldTransform().up.y).toBeCloseTo(-1, 5);
+    cam.tilt(Math.PI);
+    expect(cam.toWorldTransform().up.y).toBeCloseTo(1, 5);
+
+    // Zoom distance still clamps strictly within CameraBounds.
     const zoomedIn = cam.zoom(1e-6);
     expect(zoomedIn.distance).toBe(DEFAULT_CAMERA_BOUNDS.minDistance);
     const zoomedOut = cam.zoom(1e6);
     expect(zoomedOut.distance).toBe(DEFAULT_CAMERA_BOUNDS.maxDistance);
 
-    const tiltedNeg = cam.tilt(-10);
-    expect(tiltedNeg.tiltRad).toBe(DEFAULT_CAMERA_BOUNDS.minTiltRad);
-    const tiltedPos = cam.tilt(10);
-    expect(tiltedPos.tiltRad).toBe(DEFAULT_CAMERA_BOUNDS.maxTiltRad);
-
-    const reset = cam.resetTilt();
-    expect(reset.tiltRad).toBe(0);
+    // Explicit custom bounds still clamp when configured.
+    const boundedCam = new CameraController(undefined, {
+      minPolarRad: 0.2,
+      maxPolarRad: 2.8,
+      minTiltRad: -0.5,
+      maxTiltRad: 0.5,
+    });
+    expect(boundedCam.rotate(0, -10).polarRad).toBe(0.2);
+    expect(boundedCam.rotate(0, 10).polarRad).toBe(2.8);
+    expect(boundedCam.tilt(-5).tiltRad).toBe(-0.5);
+    expect(boundedCam.tilt(5).tiltRad).toBe(0.5);
+    expect(boundedCam.resetTilt().tiltRad).toBe(0);
   });
 
   it("rotates WorldCameraTransform.up via Rodrigues formula around view axis on tilt", () => {
@@ -124,6 +163,7 @@ describe("CameraController navigation, bounds, tilt, and NaN resilience (TC-05, 
       "isometric",
       "top-plate",
       "side-tree",
+      "crown-up",
       "roots-up",
       "focus-selection",
     ];

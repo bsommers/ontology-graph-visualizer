@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="100%" height="auto">
+  <defs>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="bg-obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040612" />
+      <stop offset="55%" stop-color="#091229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="accent-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e9af7" />
+      <stop offset="35%" stop-color="#00e5ff" />
+      <stop offset="70%" stop-color="#00ff9d" />
+      <stop offset="100%" stop-color="#f5a442" />
+    </linearGradient>
+    <pattern id="cyber-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14264d" stroke-width="1" />
+    </pattern>
+  </defs>
+  <rect width="1500" height="500" rx="18" fill="url(#bg-obsidian)" />
+  <rect width="1500" height="500" rx="18" fill="url(#cyber-grid)" opacity="0.6" />
+  <rect x="10" y="10" width="1480" height="480" rx="14" fill="none" stroke="#1e3a6e" stroke-width="2" />
+  <circle cx="205" cy="250.0" r="135" fill="#00e5ff" opacity="0.09" filter="url(#soft-glow)" />
+  <polygon points="205.0,116.1 321.0,183.0 321.0,317.0 205.0,383.9 89.0,317.0 89.0,183.0" fill="#070f24" stroke="#00e5ff" stroke-width="8.7" stroke-linejoin="round" />
+  <polygon points="260.2,154.4 315.4,250.0 260.2,345.6 149.8,345.6 94.6,250.0 149.8,154.4" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6.2 5.0" opacity="0.55" />
+  <line x1="205.0" y1="196.7" x2="205.0" y2="303.3" stroke="#00ff9d" stroke-width="5.0" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 185.0 201.6 C 170.8 237.6, 222.1 262.4, 189.3 298.4" fill="none" stroke="#00e5ff" stroke-width="3.4" opacity="0.82" />
+  <path d="M 225.0 201.6 C 239.2 237.6, 187.9 262.4, 220.7 298.4" fill="none" stroke="#00e5ff" stroke-width="3.4" opacity="0.82" />
+  <polygon points="205.0,180.6 274.4,201.6 205.0,222.7 135.6,201.6" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="7.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="170.3" cy="201.6" r="5.9" fill="#f5a442" />
+  <circle cx="205.0" cy="201.6" r="5.9" fill="#f5a442" />
+  <circle cx="239.7" cy="201.6" r="5.9" fill="#f5a442" />
+  <polygon points="205.0,212.8 274.4,233.9 205.0,255.0 135.6,233.9" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="7.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="170.3" cy="233.9" r="5.9" fill="#00e5ff" />
+  <circle cx="205.0" cy="233.9" r="5.9" fill="#00e5ff" />
+  <circle cx="239.7" cy="233.9" r="5.9" fill="#00e5ff" />
+  <polygon points="205.0,245.0 274.4,266.1 205.0,287.2 135.6,266.1" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="7.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="170.3" cy="266.1" r="5.9" fill="#4dc4be" />
+  <circle cx="205.0" cy="266.1" r="5.9" fill="#4dc4be" />
+  <circle cx="239.7" cy="266.1" r="5.9" fill="#4dc4be" />
+  <polygon points="205.0,277.3 274.4,298.4 205.0,319.4 135.6,298.4" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="7.4" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="170.3" cy="298.4" r="5.9" fill="#4e9af7" />
+  <circle cx="205.0" cy="298.4" r="5.9" fill="#4e9af7" />
+  <circle cx="239.7" cy="298.4" r="5.9" fill="#4e9af7" />
+  <text x="380" y="128" fill="#f8fafc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="800" letter-spacing="2.2">ONTOLOGY GRAPH VISUALIZER</text>
+  <rect x="380" y="148" width="690" height="4" rx="2" fill="url(#accent-beam)" filter="url(#neon-glow)" />
+  <text x="380" y="186" fill="#cbd5e1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="500">Interactive 3D Multi-Graph Tree for 4-Tier Ontologies (BFO → Middle → Domain → KGs)</text>
+  <g font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="700">
+    <rect x="380" y="220" width="166" height="34" rx="8" fill="#0d1b38" stroke="#4e9af7" stroke-width="1.5" />
+    <text x="463" y="242" text-anchor="middle" fill="#4e9af7">TIER 1 · BFO</text>
+    <rect x="560" y="220" width="182" height="34" rx="8" fill="#0d1b38" stroke="#4dc4be" stroke-width="1.5" />
+    <text x="651" y="242" text-anchor="middle" fill="#4dc4be">TIER 2 · MIDDLE</text>
+    <rect x="756" y="220" width="184" height="34" rx="8" fill="#0d1b38" stroke="#00e5ff" stroke-width="1.5" />
+    <text x="848" y="242" text-anchor="middle" fill="#00e5ff">TIER 3 · DOMAIN</text>
+    <rect x="954" y="220" width="176" height="34" rx="8" fill="#0d1b38" stroke="#f5a442" stroke-width="1.5" />
+    <text x="1042" y="242" text-anchor="middle" fill="#f5a442">TIER 4 · KGs</text>
+  </g>
+  <text x="380" y="294" fill="#00ff9d" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="600">360° QUATERNION ORBIT  ·  CROWN ↔ ROOTS FLIP  ·  NEON FILAMENTS  ·  REACT + LUMAGRID + THREE.JS</text>
+</svg>

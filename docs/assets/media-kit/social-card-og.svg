@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="bg-obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040612" />
+      <stop offset="55%" stop-color="#091229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="accent-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e9af7" />
+      <stop offset="35%" stop-color="#00e5ff" />
+      <stop offset="70%" stop-color="#00ff9d" />
+      <stop offset="100%" stop-color="#f5a442" />
+    </linearGradient>
+    <pattern id="cyber-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14264d" stroke-width="1" />
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg-obsidian)" />
+  <rect width="1280" height="640" fill="url(#cyber-grid)" opacity="0.55" />
+  <circle cx="260" cy="320" r="210" fill="#00e5ff" opacity="0.09" filter="url(#soft-glow)" />
+  <polygon points="260.0,121.3 432.1,220.6 432.1,419.4 260.0,518.7 87.9,419.4 87.9,220.6" fill="#070f24" stroke="#00e5ff" stroke-width="12.9" stroke-linejoin="round" />
+  <polygon points="341.9,178.2 423.8,320.0 341.9,461.8 178.1,461.8 96.2,320.0 178.1,178.2" fill="none" stroke="#38bdf8" stroke-width="3.7" stroke-dasharray="9.2 7.4" opacity="0.55" />
+  <line x1="260.0" y1="240.9" x2="260.0" y2="399.1" stroke="#00ff9d" stroke-width="7.4" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 230.4 248.2 C 209.2 301.6, 285.4 338.4, 236.7 391.8" fill="none" stroke="#00e5ff" stroke-width="5.1" opacity="0.82" />
+  <path d="M 289.6 248.2 C 310.8 301.6, 234.6 338.4, 283.3 391.8" fill="none" stroke="#00e5ff" stroke-width="5.1" opacity="0.82" />
+  <polygon points="260.0,217.0 363.0,248.2 260.0,279.5 157.0,248.2" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="11.0" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="208.5" cy="248.2" r="8.7" fill="#f5a442" />
+  <circle cx="260.0" cy="248.2" r="8.7" fill="#f5a442" />
+  <circle cx="311.5" cy="248.2" r="8.7" fill="#f5a442" />
+  <polygon points="260.0,264.8 363.0,296.1 260.0,327.4 157.0,296.1" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="11.0" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="208.5" cy="296.1" r="8.7" fill="#00e5ff" />
+  <circle cx="260.0" cy="296.1" r="8.7" fill="#00e5ff" />
+  <circle cx="311.5" cy="296.1" r="8.7" fill="#00e5ff" />
+  <polygon points="260.0,312.6 363.0,343.9 260.0,375.2 157.0,343.9" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="11.0" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="208.5" cy="343.9" r="8.7" fill="#4dc4be" />
+  <circle cx="260.0" cy="343.9" r="8.7" fill="#4dc4be" />
+  <circle cx="311.5" cy="343.9" r="8.7" fill="#4dc4be" />
+  <polygon points="260.0,360.5 363.0,391.8 260.0,423.0 157.0,391.8" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="11.0" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="208.5" cy="391.8" r="8.7" fill="#4e9af7" />
+  <circle cx="260.0" cy="391.8" r="8.7" fill="#4e9af7" />
+  <circle cx="311.5" cy="391.8" r="8.7" fill="#4e9af7" />
+  <text x="510" y="236" fill="#f8fafc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="800">ONTOLOGY GRAPH</text>
+  <text x="510" y="296" fill="#00e5ff" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="800">VISUALIZER</text>
+  <rect x="510" y="324" width="660" height="5" rx="2.5" fill="url(#accent-beam)" />
+  <text x="510" y="376" fill="#cbd5e1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="500">3D Multi-Graph Tree for 4-Tier Ontologies</text>
+  <text x="510" y="416" fill="#94a3b8" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="18">BFO · Middle Tier (CCO) · Domain · Knowledge Graphs</text>
+  <text x="510" y="476" fill="#00ff9d" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="17" font-weight="700">TypeScript · React · lumagrid · Three.js · Vitest</text>
+</svg>

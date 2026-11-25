@@ -562,6 +562,37 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
       assertAllSceneValuesFinite(scene);
     }
 
+    // Exercise diffuse outer space, diffuse blue sky, and neon filament glow without leaking GPU resources
+    renderer.setTheme({
+      mode: "dark",
+      backgroundColor: "#0f172a",
+      backdropMode: "space",
+      neonGlow: true,
+      plateColors: { 1: "#4e9af7", 2: "#4dc4be", 3: "#6dbd64", 4: "#f5a442" },
+      edgeColors: { intraGraph: "#64748b", interGraph: "#38bdf8", crossTier: "#c084fc" },
+      highlightColor: "#facc15",
+    });
+    renderer.setTheme({
+      mode: "light",
+      backgroundColor: "#f3f4f6",
+      backdropMode: "sky",
+      neonGlow: true,
+      plateColors: { 1: "#2563eb", 2: "#0891b2", 3: "#059669", 4: "#d97706" },
+      edgeColors: { intraGraph: "#64748b", interGraph: "#0284c7", crossTier: "#7c3aed" },
+      highlightColor: "#dc2626",
+    });
+    renderer.setTheme({
+      mode: "dark",
+      backgroundColor: "#0f172a",
+      backdropMode: "solid",
+      neonGlow: false,
+      plateColors: { 1: "#4e9af7", 2: "#4dc4be", 3: "#6dbd64", 4: "#f5a442" },
+      edgeColors: { intraGraph: "#64748b", interGraph: "#38bdf8", crossTier: "#c084fc" },
+      highlightColor: "#facc15",
+    });
+
     renderer.dispose();
+    expect(renderer.getMetrics().activeGeometries).toBe(0);
+    expect(renderer.getMetrics().activeMaterials).toBe(0);
   });
 });

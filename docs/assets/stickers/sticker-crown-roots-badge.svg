@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="bg-obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040612" />
+      <stop offset="55%" stop-color="#091229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="accent-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e9af7" />
+      <stop offset="35%" stop-color="#00e5ff" />
+      <stop offset="70%" stop-color="#00ff9d" />
+      <stop offset="100%" stop-color="#f5a442" />
+    </linearGradient>
+    <pattern id="cyber-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14264d" stroke-width="1" />
+    </pattern>
+  </defs>
+  <circle cx="300" cy="300" r="258" fill="#ffffff" />
+  <circle cx="300" cy="300" r="236" fill="url(#bg-obsidian)" stroke="#00e5ff" stroke-width="6" />
+  <circle cx="300" cy="300" r="218" fill="none" stroke="#00ff9d" stroke-width="2" stroke-dasharray="8 6" opacity="0.65" />
+  <line x1="300.0" y1="224.1" x2="300.0" y2="347.9" stroke="#00ff9d" stroke-width="5.8" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 276.8 229.8 C 260.3 271.6, 319.9 300.4, 281.8 342.2" fill="none" stroke="#00e5ff" stroke-width="4.0" opacity="0.82" />
+  <path d="M 323.2 229.8 C 339.7 271.6, 280.1 300.4, 318.2 342.2" fill="none" stroke="#00e5ff" stroke-width="4.0" opacity="0.82" />
+  <polygon points="300.0,205.4 380.6,229.8 300.0,254.3 219.4,229.8" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="8.6" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="259.7" cy="229.8" r="6.8" fill="#f5a442" />
+  <circle cx="300.0" cy="229.8" r="6.8" fill="#f5a442" />
+  <circle cx="340.3" cy="229.8" r="6.8" fill="#f5a442" />
+  <polygon points="300.0,242.8 380.6,267.3 300.0,291.8 219.4,267.3" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="8.6" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="259.7" cy="267.3" r="6.8" fill="#00e5ff" />
+  <circle cx="300.0" cy="267.3" r="6.8" fill="#00e5ff" />
+  <circle cx="340.3" cy="267.3" r="6.8" fill="#00e5ff" />
+  <polygon points="300.0,280.2 380.6,304.7 300.0,329.2 219.4,304.7" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="8.6" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="259.7" cy="304.7" r="6.8" fill="#4dc4be" />
+  <circle cx="300.0" cy="304.7" r="6.8" fill="#4dc4be" />
+  <circle cx="340.3" cy="304.7" r="6.8" fill="#4dc4be" />
+  <polygon points="300.0,317.7 380.6,342.2 300.0,366.6 219.4,342.2" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="8.6" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="259.7" cy="342.2" r="6.8" fill="#4e9af7" />
+  <circle cx="300.0" cy="342.2" r="6.8" fill="#4e9af7" />
+  <circle cx="340.3" cy="342.2" r="6.8" fill="#4e9af7" />
+  <text x="300" y="454" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="22" font-weight="800" letter-spacing="2">4-TIER ONTOLOGY</text>
+  <text x="300" y="484" text-anchor="middle" fill="#00e5ff" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="16" font-weight="700" letter-spacing="1.5">CROWN ↔ ROOTS</text>
+  <g id="cutline">
+    <circle cx="300" cy="300" r="266" fill="none" stroke="#ff00aa" stroke-width="1.5" />
+  </g>
+</svg>

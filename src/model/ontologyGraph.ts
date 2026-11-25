@@ -19,10 +19,10 @@ export interface TierSpec {
 }
 
 export const ONTOLOGY_TIERS: readonly TierSpec[] = [
-  { tier: 1, id: "bfo", label: "Tier 1 — Upper Foundation (BFO)" },
-  { tier: 2, id: "middle", label: "Tier 2 — Middle Tier (CCO)" },
-  { tier: 3, id: "domain", label: "Tier 3 — Domain Ontology" },
-  { tier: 4, id: "instance", label: "Tier 4 — Instance Knowledge Graph" },
+  { tier: 1, id: "bfo", label: "Tier 1 - BFO Ontology" },
+  { tier: 2, id: "middle", label: "Tier 2 - Middle Tier" },
+  { tier: 3, id: "domain", label: "Tier 3 - Domain Ontologies" },
+  { tier: 4, id: "instance", label: "Tier 4 - Graphs, KGs, schemas, etc" },
 ];
 
 export interface SubgraphDescriptor {

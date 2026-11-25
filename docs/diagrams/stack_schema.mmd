@@ -1,0 +1,77 @@
+classDiagram
+    class OntologyStackState {
+        +string id
+        +string title
+        +OntologyLayerModule tier1Foundation
+        +OntologyLayerModule[] tier2Middle
+        +OntologyLayerModule[] tier3Domains
+        +OntologyLayerModule[] tier4Graphs
+        +OntologyEdge[] crossLayerLinks
+    }
+
+    class OntologyLayerModule {
+        +string id
+        +string name
+        +OntologyTier tier
+        +string? description
+        +SubgraphDescriptor[] graphs
+        +OntologyNode[] nodes
+        +OntologyEdge[] edges
+    }
+
+    class OntologySceneDocument {
+        +"1.0.0" schemaVersion
+        +string id
+        +string title
+        +SubgraphDescriptor[] graphs
+        +OntologyNode[] nodes
+        +OntologyEdge[] edges
+    }
+
+    class SubgraphDescriptor {
+        +string id
+        +string label
+        +OntologyTier tier
+        +string? domain
+        +string? colorToken
+        +string? description
+    }
+
+    class OntologyNode {
+        +string id
+        +string? uri
+        +string label
+        +OntologyTier tier
+        +string graphId
+        +NodeKind? kind
+        +string? description
+        +Record? properties
+        +string[]? constraints
+        +string? sourceRef
+    }
+
+    class OntologyEdge {
+        +string id
+        +string source
+        +string target
+        +string predicate
+        +string? label
+        +boolean? directed
+        +Record? metadata
+    }
+
+    OntologyStackState "1" *-- "1" OntologyLayerModule : tier1Foundation
+    OntologyStackState "1" *-- "0..*" OntologyLayerModule : tier2Middle / tier3Domains / tier4Graphs
+    OntologyStackState "1" *-- "0..*" OntologyEdge : crossLayerLinks
+    OntologyStackState ..> OntologySceneDocument : composeStack() / extractStackFromDocument()
+
+    OntologyLayerModule "1" *-- "1..*" SubgraphDescriptor : graphs
+    OntologyLayerModule "1" *-- "0..*" OntologyNode : nodes
+    OntologyLayerModule "1" *-- "0..*" OntologyEdge : edges
+
+    OntologySceneDocument "1" *-- "0..*" SubgraphDescriptor : graphs
+    OntologySceneDocument "1" *-- "0..*" OntologyNode : nodes
+    OntologySceneDocument "1" *-- "0..*" OntologyEdge : edges
+
+    SubgraphDescriptor "1" <-- "0..*" OntologyNode : graphId
+    OntologyNode "1" <-- "0..*" OntologyEdge : source / target

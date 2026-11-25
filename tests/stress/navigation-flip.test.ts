@@ -17,6 +17,7 @@ describe("Camera navigation & flip stress suite (TC-15)", () => {
       "isometric",
       "top-plate",
       "side-tree",
+      "crown-up",
       "roots-up",
       "focus-selection",
     ];

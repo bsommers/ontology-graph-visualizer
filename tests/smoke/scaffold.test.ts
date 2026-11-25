@@ -7,6 +7,12 @@ describe("scaffold smoke checks", () => {
   it("exposes the 4 canonical ontology tiers in sequential order", () => {
     expect(ONTOLOGY_TIERS).toHaveLength(4);
     expect(ONTOLOGY_TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4]);
+    expect(ONTOLOGY_TIERS.map((t) => t.label)).toEqual([
+      "Tier 1 - BFO Ontology",
+      "Tier 2 - Middle Tier",
+      "Tier 3 - Domain Ontologies",
+      "Tier 4 - Graphs, KGs, schemas, etc",
+    ]);
   });
 
   it("loads Three.js core primitives and validates an empty graph", () => {

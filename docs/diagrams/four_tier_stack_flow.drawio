@@ -1,0 +1,131 @@
+<mxfile host="Electron" version="21.6.8" type="device">
+  <diagram id="four-tier-stack-flow" name="4-Tier Ontology Plates and Stack I/O">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="950" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Left: Stack I/O & Composition Pipeline -->
+        <mxCell id="lane_io" value="Stack I/O &amp; Validation Pipeline (src/ingest/stackIo.ts + src/model/stackComposer.ts)" style="swimlane;startSize=32;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="40" width="460" height="840" as="geometry" />
+        </mxCell>
+        <mxCell id="io_in" value="&lt;b&gt;Input Payloads&lt;/b&gt;&lt;br&gt;- Stack Bundle JSON (schemaVersion: &quot;stack-1.0.0&quot;)&lt;br&gt;- Scene IR JSON (schemaVersion: &quot;1.0.0&quot;)&lt;br&gt;- Turtle (.ttl) subset" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="55" width="400" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="io_load" value="&lt;b&gt;loadStackFromString(raw, limits)&lt;/b&gt;&lt;br&gt;Enforces maxPayloadBytes, parses stack JSON / Scene IR / Turtle,&lt;br&gt;calls extractStackFromDocument() when needed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="170" width="400" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="io_stack" value="&lt;b&gt;OntologyStackState&lt;/b&gt;&lt;br&gt;tier1Foundation + tier2Middle[] + tier3Domains[] + tier4Graphs[]&lt;br&gt;+ crossLayerLinks[]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="290" width="400" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="io_compose" value="&lt;b&gt;composeStack(stack)&lt;/b&gt;&lt;br&gt;Merges modules, prunes dangling edges -&amp;gt; prunedEdges[],&lt;br&gt;runs validateSceneDocument() (maxNodes 10,000 / maxEdges 40,000)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="410" width="400" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="io_doc" value="&lt;b&gt;OntologySceneDocument&lt;/b&gt;&lt;br&gt;graphs: SubgraphDescriptor[], nodes: OntologyNode[], edges: OntologyEdge[]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="535" width="400" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="io_save" value="&lt;b&gt;saveStackToJson(stack)&lt;/b&gt;&lt;br&gt;Canonical deterministic &quot;stack-1.0.0&quot; bundle JSON" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="640" width="400" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="io_dump" value="&lt;b&gt;dumpStack(stack, format)&lt;/b&gt;&lt;br&gt;Formats: &quot;stack-json&quot; | &quot;scene-ir&quot; | &quot;turtle&quot; | &quot;summary&quot;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="lane_io">
+          <mxGeometry x="30" y="735" width="400" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_io1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#6c8ebf;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_in" target="io_load">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_io2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#6c8ebf;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_load" target="io_stack">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_io3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#82b366;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_stack" target="io_compose">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_io4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#82b366;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_compose" target="io_doc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_io5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d79b00;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_stack" target="io_save">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="445" y="332" />
+              <mxPoint x="445" y="672" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_io6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d79b00;strokeWidth=1.5;" edge="1" parent="lane_io" source="io_save" target="io_dump">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Center: Tier4-Roots Orientation -->
+        <mxCell id="lane_roots" value="Orientation: &quot;tier4-roots&quot; (Default)" style="swimlane;startSize=32;fillColor=#f1f5f9;strokeColor=#475569;fontStyle=1;fontSize=12;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="530" y="40" width="460" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="r_t1" value="&lt;b&gt;Tier 1 - BFO Ontology&lt;/b&gt;&lt;br&gt;y = +1.5 * plateSpacingY (+180)&lt;br&gt;Foundation Continuant / Occurrent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="lane_roots">
+          <mxGeometry x="50" y="60" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r_t2" value="&lt;b&gt;Tier 2 - Middle Tier&lt;/b&gt;&lt;br&gt;y = +0.5 * plateSpacingY (+60)&lt;br&gt;CCO / Common Core Ontologies" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="lane_roots">
+          <mxGeometry x="50" y="185" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r_t3" value="&lt;b&gt;Tier 3 - Domain Ontologies&lt;/b&gt;&lt;br&gt;y = -0.5 * plateSpacingY (-60)&lt;br&gt;Hospitality, IT &amp;amp; Security Domains" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="lane_roots">
+          <mxGeometry x="50" y="310" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r_t4" value="&lt;b&gt;Tier 4 - Graphs, KGs, schemas, etc&lt;/b&gt;&lt;br&gt;y = -1.5 * plateSpacingY (-180)&lt;br&gt;Instance Knowledge Graphs &amp;amp; SHACL Shapes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="lane_roots">
+          <mxGeometry x="50" y="435" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="er_12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_roots" source="r_t1" target="r_t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_roots" source="r_t2" target="r_t3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_roots" source="r_t3" target="r_t4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Right: Tier4-Crown Orientation -->
+        <mxCell id="lane_crown" value="Orientation: &quot;tier4-crown&quot; (Flipped)" style="swimlane;startSize=32;fillColor=#f1f5f9;strokeColor=#475569;fontStyle=1;fontSize=12;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="40" width="460" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="c_t4" value="&lt;b&gt;Tier 4 - Graphs, KGs, schemas, etc&lt;/b&gt;&lt;br&gt;y = +1.5 * plateSpacingY (+180)&lt;br&gt;Instance Knowledge Graphs &amp;amp; SHACL Shapes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="lane_crown">
+          <mxGeometry x="50" y="60" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_t3" value="&lt;b&gt;Tier 3 - Domain Ontologies&lt;/b&gt;&lt;br&gt;y = +0.5 * plateSpacingY (+60)&lt;br&gt;Hospitality, IT &amp;amp; Security Domains" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="lane_crown">
+          <mxGeometry x="50" y="185" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_t2" value="&lt;b&gt;Tier 2 - Middle Tier&lt;/b&gt;&lt;br&gt;y = -0.5 * plateSpacingY (-60)&lt;br&gt;CCO / Common Core Ontologies" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="lane_crown">
+          <mxGeometry x="50" y="310" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_t1" value="&lt;b&gt;Tier 1 - BFO Ontology&lt;/b&gt;&lt;br&gt;y = -1.5 * plateSpacingY (-180)&lt;br&gt;Foundation Continuant / Occurrent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="lane_crown">
+          <mxGeometry x="50" y="435" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ec_43" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_crown" source="c_t4" target="c_t3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ec_32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_crown" source="c_t3" target="c_t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ec_21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="lane_crown" source="c_t2" target="c_t1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Bottom: Layout Engine & Flip Math -->
+        <mxCell id="box_layout_math" value="&lt;b&gt;plateTreeLayout.ts + Flip Interpolation&lt;/b&gt;&lt;br&gt;- computeSceneLayout(doc, { orientation, plateSpacingY: 120, platePadding: 40, subgraphGap: 36, seed: 42 })&lt;br&gt;- computePlateElevations(orientation, s) &amp;amp; interpolatePlateElevations(from, to, t, s)&lt;br&gt;- 3D Cubic Bezier Edge Routing classified into: intra-graph | inter-graph | cross-tier&lt;br&gt;- FLIP_ANIMATION_DURATION_MS = 450 ms (instant snap when reducedMotion === true)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="530" y="660" width="1020" height="220" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-lane connectors -->
+        <mxCell id="e_doc_layout" value="OntologySceneDocument" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#82b366;strokeWidth=2;" edge="1" parent="1" source="io_doc" target="box_layout_math">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_flip" value="F key / TOGGLE_ORIENTATION&#xa;450ms Flip" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=classic;endArrow=classic;strokeColor=#b85450;strokeWidth=2;" edge="1" parent="1" source="lane_roots" target="lane_crown">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_math_roots" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d79b00;strokeWidth=1.5;" edge="1" parent="1" source="box_layout_math" target="lane_roots">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_math_crown" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d79b00;strokeWidth=1.5;" edge="1" parent="1" source="box_layout_math" target="lane_crown">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

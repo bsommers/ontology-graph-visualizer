@@ -86,7 +86,7 @@ export function TierAnalyticsPanel({
         aria-label="Tier visibility filters"
         style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}
       >
-        {ONTOLOGY_TIERS.map(({ tier }) => {
+        {ONTOLOGY_TIERS.map(({ tier, label }) => {
           const active = visibleTiers[tier];
           const accent =
             theme.colors.categorical[(tier - 1) % theme.colors.categorical.length];
@@ -94,6 +94,7 @@ export function TierAnalyticsPanel({
             <button
               key={tier}
               type="button"
+              title={label}
               aria-pressed={active}
               onClick={() => onToggleTier(tier)}
               style={{
@@ -131,19 +132,26 @@ export function TierAnalyticsPanel({
               fontSize: theme.typography.fontSizeSm,
             }}
           >
-            {transformed.rows.map((row) => (
-              <div
-                key={String(row.tier)}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <span>{String(row.tier)}</span>
-                <strong>{String(row.count ?? 0)}</strong>
-              </div>
-            ))}
+            {transformed.rows.map((row) => {
+              const tierKey = String(row.tier);
+              const tierLabel =
+                ONTOLOGY_TIERS.find((spec) => `T${spec.tier}` === tierKey)?.label ??
+                tierKey;
+              return (
+                <div
+                  key={tierKey}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>{tierLabel}</span>
+                  <strong>{String(row.count ?? 0)}</strong>
+                </div>
+              );
+            })}
           </div>
         )}
       </WidgetContainer>

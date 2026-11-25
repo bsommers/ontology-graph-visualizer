@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <defs>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="bg-obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040612" />
+      <stop offset="55%" stop-color="#091229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <linearGradient id="accent-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e9af7" />
+      <stop offset="35%" stop-color="#00e5ff" />
+      <stop offset="70%" stop-color="#00ff9d" />
+      <stop offset="100%" stop-color="#f5a442" />
+    </linearGradient>
+    <pattern id="cyber-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14264d" stroke-width="1" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="1200" fill="#f1f5f9" />
+  <path d="M24 60 H60 V24 M1176 60 H1140 V24 M24 1140 H60 V1176 M1176 1140 H1140 V1176" fill="none" stroke="#334155" stroke-width="3" />
+  <polygon points="300.0,60.0 507.8,180.0 507.8,420.0 300.0,540.0 92.2,420.0 92.2,180.0" fill="#ffffff" stroke="#ff00aa" stroke-width="1.5" stroke-linejoin="round" />
+  <polygon points="300.0,82.0 488.8,191.0 488.8,409.0 300.0,518.0 111.2,409.0 111.2,191.0" fill="url(#bg-obsidian)" stroke="#00e5ff" stroke-width="4" stroke-linejoin="round" />
+  <polygon points="300.0,116.4 459.0,208.2 459.0,391.8 300.0,483.6 141.0,391.8 141.0,208.2" fill="#070f24" stroke="#00e5ff" stroke-width="11.9" stroke-linejoin="round" />
+  <polygon points="375.6,169.0 451.3,300.0 375.6,431.0 224.4,431.0 148.7,300.0 224.3,169.0" fill="none" stroke="#38bdf8" stroke-width="3.4" stroke-dasharray="8.5 6.8" opacity="0.55" />
+  <line x1="300.0" y1="226.9" x2="300.0" y2="373.1" stroke="#00ff9d" stroke-width="6.8" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 272.6 233.7 C 253.1 283.0, 323.5 317.0, 278.5 366.3" fill="none" stroke="#00e5ff" stroke-width="4.7" opacity="0.82" />
+  <path d="M 327.4 233.7 C 346.9 283.0, 276.5 317.0, 321.5 366.3" fill="none" stroke="#00e5ff" stroke-width="4.7" opacity="0.82" />
+  <polygon points="300.0,204.8 395.2,233.7 300.0,262.6 204.8,233.7" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="252.4" cy="233.7" r="8.1" fill="#f5a442" />
+  <circle cx="300.0" cy="233.7" r="8.1" fill="#f5a442" />
+  <circle cx="347.6" cy="233.7" r="8.1" fill="#f5a442" />
+  <polygon points="300.0,249.0 395.2,277.9 300.0,306.8 204.8,277.9" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="252.4" cy="277.9" r="8.1" fill="#00e5ff" />
+  <circle cx="300.0" cy="277.9" r="8.1" fill="#00e5ff" />
+  <circle cx="347.6" cy="277.9" r="8.1" fill="#00e5ff" />
+  <polygon points="300.0,293.2 395.2,322.1 300.0,351.0 204.8,322.1" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="252.4" cy="322.1" r="8.1" fill="#4dc4be" />
+  <circle cx="300.0" cy="322.1" r="8.1" fill="#4dc4be" />
+  <circle cx="347.6" cy="322.1" r="8.1" fill="#4dc4be" />
+  <polygon points="300.0,337.4 395.2,366.3 300.0,395.2 204.8,366.3" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="252.4" cy="366.3" r="8.1" fill="#4e9af7" />
+  <circle cx="300.0" cy="366.3" r="8.1" fill="#4e9af7" />
+  <circle cx="347.6" cy="366.3" r="8.1" fill="#4e9af7" />
+  <circle cx="900" cy="300" r="236" fill="#ffffff" stroke="#ff00aa" stroke-width="1.5" />
+  <circle cx="900" cy="300" r="216" fill="url(#bg-obsidian)" stroke="#00e5ff" stroke-width="5" />
+  <line x1="900.0" y1="227.2" x2="900.0" y2="340.8" stroke="#00ff9d" stroke-width="5.3" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 878.7 232.5 C 863.6 270.8, 918.2 297.2, 883.3 335.5" fill="none" stroke="#00e5ff" stroke-width="3.6" opacity="0.82" />
+  <path d="M 921.3 232.5 C 936.4 270.8, 881.8 297.2, 916.7 335.5" fill="none" stroke="#00e5ff" stroke-width="3.6" opacity="0.82" />
+  <polygon points="900.0,210.1 973.9,232.5 900.0,255.0 826.1,232.5" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="7.9" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="863.0" cy="232.5" r="6.3" fill="#f5a442" />
+  <circle cx="900.0" cy="232.5" r="6.3" fill="#f5a442" />
+  <circle cx="937.0" cy="232.5" r="6.3" fill="#f5a442" />
+  <polygon points="900.0,244.4 973.9,266.8 900.0,289.3 826.1,266.8" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="7.9" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="863.0" cy="266.8" r="6.3" fill="#00e5ff" />
+  <circle cx="900.0" cy="266.8" r="6.3" fill="#00e5ff" />
+  <circle cx="937.0" cy="266.8" r="6.3" fill="#00e5ff" />
+  <polygon points="900.0,278.7 973.9,301.2 900.0,323.6 826.1,301.2" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="7.9" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="863.0" cy="301.2" r="6.3" fill="#4dc4be" />
+  <circle cx="900.0" cy="301.2" r="6.3" fill="#4dc4be" />
+  <circle cx="937.0" cy="301.2" r="6.3" fill="#4dc4be" />
+  <polygon points="900.0,313.0 973.9,335.5 900.0,357.9 826.1,335.5" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="7.9" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="863.0" cy="335.5" r="6.3" fill="#4e9af7" />
+  <circle cx="900.0" cy="335.5" r="6.3" fill="#4e9af7" />
+  <circle cx="937.0" cy="335.5" r="6.3" fill="#4e9af7" />
+  <text x="900" y="442" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="20" font-weight="800">4-TIER ONTOLOGY</text>
+  <text x="900" y="470" text-anchor="middle" fill="#00e5ff" font-family="ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace" font-size="14" font-weight="700">CROWN ↔ ROOTS</text>
+  <polygon points="300.0,660.0 507.8,780.0 507.8,1020.0 300.0,1140.0 92.2,1020.0 92.2,780.0" fill="#ffffff" stroke="#ff00aa" stroke-width="1.5" stroke-linejoin="round" />
+  <polygon points="300.0,716.4 459.0,808.2 459.0,991.8 300.0,1083.6 141.0,991.8 141.0,808.2" fill="none" stroke="#0f172a" stroke-width="11.9" stroke-linejoin="round" />
+  <polygon points="375.6,769.0 451.3,900.0 375.6,1031.0 224.4,1031.0 148.7,900.0 224.3,769.0" fill="none" stroke="#0f172a" stroke-width="3.4" stroke-dasharray="8.5 6.8" opacity="0.55" />
+  <line x1="300.0" y1="826.9" x2="300.0" y2="973.1" stroke="#0f172a" stroke-width="6.8" stroke-linecap="round"  />
+  <path d="M 272.6 833.7 C 253.1 883.0, 323.5 917.0, 278.5 966.3" fill="none" stroke="#0f172a" stroke-width="4.7" opacity="0.82" />
+  <path d="M 327.4 833.7 C 346.9 883.0, 276.5 917.0, 321.5 966.3" fill="none" stroke="#0f172a" stroke-width="4.7" opacity="0.82" />
+  <polygon points="300.0,804.8 395.2,833.7 300.0,862.6 204.8,833.7" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="10.2" stroke-linejoin="round"  />
+  <circle cx="252.4" cy="833.7" r="8.1" fill="#0f172a" />
+  <circle cx="300.0" cy="833.7" r="8.1" fill="#0f172a" />
+  <circle cx="347.6" cy="833.7" r="8.1" fill="#0f172a" />
+  <polygon points="300.0,849.0 395.2,877.9 300.0,906.8 204.8,877.9" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="10.2" stroke-linejoin="round"  />
+  <circle cx="252.4" cy="877.9" r="8.1" fill="#0f172a" />
+  <circle cx="300.0" cy="877.9" r="8.1" fill="#0f172a" />
+  <circle cx="347.6" cy="877.9" r="8.1" fill="#0f172a" />
+  <polygon points="300.0,893.2 395.2,922.1 300.0,951.0 204.8,922.1" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="10.2" stroke-linejoin="round"  />
+  <circle cx="252.4" cy="922.1" r="8.1" fill="#0f172a" />
+  <circle cx="300.0" cy="922.1" r="8.1" fill="#0f172a" />
+  <circle cx="347.6" cy="922.1" r="8.1" fill="#0f172a" />
+  <polygon points="300.0,937.4 395.2,966.3 300.0,995.2 204.8,966.3" fill="none" fill-opacity="0" stroke="#0f172a" stroke-width="10.2" stroke-linejoin="round"  />
+  <circle cx="252.4" cy="966.3" r="8.1" fill="#0f172a" />
+  <circle cx="300.0" cy="966.3" r="8.1" fill="#0f172a" />
+  <circle cx="347.6" cy="966.3" r="8.1" fill="#0f172a" />
+  <polygon points="900.0,660.0 1107.8,780.0 1107.8,1020.0 900.0,1140.0 692.2,1020.0 692.2,780.0" fill="#ffffff" stroke="#ff00aa" stroke-width="1.5" stroke-linejoin="round" />
+  <polygon points="900.0,682.0 1088.8,791.0 1088.8,1009.0 900.0,1118.0 711.2,1009.0 711.2,791.0" fill="url(#bg-obsidian)" stroke="#00e5ff" stroke-width="4" stroke-linejoin="round" />
+  <polygon points="900.0,716.4 1059.0,808.2 1059.0,991.8 900.0,1083.6 741.0,991.8 741.0,808.2" fill="#070f24" stroke="#00e5ff" stroke-width="11.9" stroke-linejoin="round" />
+  <polygon points="975.6,769.0 1051.3,900.0 975.6,1031.0 824.4,1031.0 748.7,900.0 824.3,769.0" fill="none" stroke="#38bdf8" stroke-width="3.4" stroke-dasharray="8.5 6.8" opacity="0.55" />
+  <line x1="900.0" y1="826.9" x2="900.0" y2="973.1" stroke="#00ff9d" stroke-width="6.8" stroke-linecap="round" filter="url(#neon-glow)" />
+  <path d="M 872.6 833.7 C 853.1 883.0, 923.5 917.0, 878.5 966.3" fill="none" stroke="#00e5ff" stroke-width="4.7" opacity="0.82" />
+  <path d="M 927.4 833.7 C 946.9 883.0, 876.5 917.0, 921.5 966.3" fill="none" stroke="#00e5ff" stroke-width="4.7" opacity="0.82" />
+  <polygon points="900.0,804.8 995.2,833.7 900.0,862.6 804.8,833.7" fill="#f5a442" fill-opacity="0.22" stroke="#f5a442" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="852.4" cy="833.7" r="8.1" fill="#f5a442" />
+  <circle cx="900.0" cy="833.7" r="8.1" fill="#f5a442" />
+  <circle cx="947.6" cy="833.7" r="8.1" fill="#f5a442" />
+  <polygon points="900.0,849.0 995.2,877.9 900.0,906.8 804.8,877.9" fill="#00e5ff" fill-opacity="0.22" stroke="#00e5ff" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="852.4" cy="877.9" r="8.1" fill="#00e5ff" />
+  <circle cx="900.0" cy="877.9" r="8.1" fill="#00e5ff" />
+  <circle cx="947.6" cy="877.9" r="8.1" fill="#00e5ff" />
+  <polygon points="900.0,893.2 995.2,922.1 900.0,951.0 804.8,922.1" fill="#4dc4be" fill-opacity="0.22" stroke="#4dc4be" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="852.4" cy="922.1" r="8.1" fill="#4dc4be" />
+  <circle cx="900.0" cy="922.1" r="8.1" fill="#4dc4be" />
+  <circle cx="947.6" cy="922.1" r="8.1" fill="#4dc4be" />
+  <polygon points="900.0,937.4 995.2,966.3 900.0,995.2 804.8,966.3" fill="#4e9af7" fill-opacity="0.22" stroke="#4e9af7" stroke-width="10.2" stroke-linejoin="round" filter="url(#neon-glow)" />
+  <circle cx="852.4" cy="966.3" r="8.1" fill="#4e9af7" />
+  <circle cx="900.0" cy="966.3" r="8.1" fill="#4e9af7" />
+  <circle cx="947.6" cy="966.3" r="8.1" fill="#4e9af7" />
+</svg>
