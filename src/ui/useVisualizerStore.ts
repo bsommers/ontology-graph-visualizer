@@ -1,6 +1,6 @@
 import { useCallback, useReducer } from "react";
 import { buildDefaultOntologyStack } from "../ingest/ontologyCatalog";
-import type { Vec3 } from "../layout/plateTreeLayout";
+import type { CloudLayoutMode, PlaneShape, Vec3 } from "../layout/plateTreeLayout";
 import type {
   OntologyEdge,
   OntologySceneDocument,
@@ -38,6 +38,13 @@ export interface VisualizerState {
   readonly themeMode: "dark" | "light" | "neon";
   readonly backdropMode: BackdropMode;
   readonly neonGlow: boolean;
+  readonly showNodeLabels: boolean;
+  readonly showEdgeLabels: boolean;
+  readonly showPlanes: boolean;
+  readonly showGroupings: boolean;
+  readonly planeShape: PlaneShape;
+  readonly layoutMode: CloudLayoutMode;
+  readonly planeThickness: number;
   readonly cameraPreset: CameraPreset;
   readonly reducedMotion: boolean;
   readonly errorMessage: string | null;
@@ -50,10 +57,26 @@ export type VisualizerAction =
   | { readonly type: "SELECT_NODE"; readonly nodeId: string | null }
   | { readonly type: "HOVER_NODE"; readonly nodeId: string | null }
   | { readonly type: "TOGGLE_TIER"; readonly tier: OntologyTier }
+  | { readonly type: "SHOW_ALL_TIERS" }
   | { readonly type: "SET_THEME"; readonly themeMode: "dark" | "light" | "neon" }
   | { readonly type: "SET_BACKDROP"; readonly backdropMode: BackdropMode }
   | { readonly type: "TOGGLE_NEON_GLOW" }
   | { readonly type: "SET_NEON_GLOW"; readonly neonGlow: boolean }
+  | { readonly type: "TOGGLE_NODE_LABELS" }
+  | { readonly type: "SET_NODE_LABELS"; readonly showNodeLabels: boolean }
+  | { readonly type: "TOGGLE_EDGE_LABELS" }
+  | { readonly type: "SET_EDGE_LABELS"; readonly showEdgeLabels: boolean }
+  | { readonly type: "TOGGLE_PLANES" }
+  | { readonly type: "SET_PLANES"; readonly showPlanes: boolean }
+  | { readonly type: "TOGGLE_GROUPINGS" }
+  | { readonly type: "SET_GROUPINGS"; readonly showGroupings: boolean }
+  | {
+      readonly type: "SET_PLANE_SHAPE";
+      readonly planeShape: PlaneShape;
+      readonly defaultThickness?: number;
+    }
+  | { readonly type: "SET_LAYOUT_MODE"; readonly layoutMode: CloudLayoutMode }
+  | { readonly type: "SET_PLANE_THICKNESS"; readonly planeThickness: number }
   | { readonly type: "SET_DOCUMENT"; readonly document: OntologySceneDocument }
   | { readonly type: "LOAD_STACK"; readonly stack: OntologyStackState }
   | {
@@ -164,6 +187,13 @@ export function createInitialVisualizerState(
     themeMode: "dark",
     backdropMode: "solid",
     neonGlow: false,
+    showNodeLabels: true,
+    showEdgeLabels: true,
+    showPlanes: true,
+    showGroupings: true,
+    planeShape: "rectangular",
+    layoutMode: "grid",
+    planeThickness: 0,
     cameraPreset: "isometric",
     reducedMotion,
     errorMessage: null,
@@ -206,6 +236,11 @@ export function visualizerReducer(
           [action.tier]: !state.visibleTiers[action.tier],
         },
       };
+    case "SHOW_ALL_TIERS":
+      return {
+        ...state,
+        visibleTiers: { ...DEFAULT_VISIBLE_TIERS },
+      };
     case "SET_THEME":
       return {
         ...state,
@@ -225,6 +260,74 @@ export function visualizerReducer(
       return {
         ...state,
         neonGlow: action.neonGlow,
+      };
+    case "TOGGLE_NODE_LABELS":
+      return {
+        ...state,
+        showNodeLabels: !state.showNodeLabels,
+      };
+    case "SET_NODE_LABELS":
+      return {
+        ...state,
+        showNodeLabels: action.showNodeLabels,
+      };
+    case "TOGGLE_EDGE_LABELS":
+      return {
+        ...state,
+        showEdgeLabels: !state.showEdgeLabels,
+      };
+    case "SET_EDGE_LABELS":
+      return {
+        ...state,
+        showEdgeLabels: action.showEdgeLabels,
+      };
+    case "TOGGLE_PLANES":
+      return {
+        ...state,
+        showPlanes: !state.showPlanes,
+      };
+    case "SET_PLANES":
+      return {
+        ...state,
+        showPlanes: action.showPlanes,
+      };
+    case "TOGGLE_GROUPINGS":
+      return {
+        ...state,
+        showGroupings: !state.showGroupings,
+      };
+    case "SET_GROUPINGS":
+      return {
+        ...state,
+        showGroupings: action.showGroupings,
+      };
+    case "SET_PLANE_SHAPE": {
+      const { defaultThickness } = action;
+      const applyDefaultThickness =
+        action.planeShape === "lenticular" &&
+        state.planeThickness === 0 &&
+        typeof defaultThickness === "number" &&
+        Number.isFinite(defaultThickness);
+      return {
+        ...state,
+        planeShape: action.planeShape,
+        ...(applyDefaultThickness
+          ? { planeThickness: Math.max(0, defaultThickness) }
+          : {}),
+      };
+    }
+    case "SET_LAYOUT_MODE":
+      return {
+        ...state,
+        layoutMode: action.layoutMode,
+      };
+    case "SET_PLANE_THICKNESS":
+      return {
+        ...state,
+        planeThickness: Math.max(
+          0,
+          Number.isFinite(action.planeThickness) ? action.planeThickness : 0,
+        ),
       };
     case "SET_DOCUMENT":
       return {
@@ -345,6 +448,11 @@ export function handleVisualizerKeyDown(
     return true;
   }
 
+  if ((shiftKey && key === "0") || key === ")") {
+    dispatch({ type: "SHOW_ALL_TIERS" });
+    return true;
+  }
+
   if (!shiftKey && PRESET_BY_DIGIT[key]) {
     const preset = PRESET_BY_DIGIT[key];
     let targetOrientation = context?.orientation ?? "tier4-roots";
@@ -421,6 +529,18 @@ export function handleVisualizerKeyDown(
     case "f":
       dispatch({ type: "TOGGLE_ORIENTATION" });
       return true;
+    case "n":
+      dispatch({ type: "TOGGLE_NODE_LABELS" });
+      return true;
+    case "l":
+      dispatch({ type: "TOGGLE_EDGE_LABELS" });
+      return true;
+    case "p":
+      dispatch({ type: "TOGGLE_PLANES" });
+      return true;
+    case "g":
+      dispatch({ type: "TOGGLE_GROUPINGS" });
+      return true;
     case "escape":
       dispatch({ type: "SELECT_NODE", nodeId: null });
       return true;
@@ -467,6 +587,10 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     dispatch({ type: "TOGGLE_TIER", tier });
   }, []);
 
+  const showAllTiers = useCallback(() => {
+    dispatch({ type: "SHOW_ALL_TIERS" });
+  }, []);
+
   const setTheme = useCallback((themeMode: "dark" | "light" | "neon") => {
     dispatch({ type: "SET_THEME", themeMode });
   }, []);
@@ -477,6 +601,34 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
 
   const toggleNeonGlow = useCallback(() => {
     dispatch({ type: "TOGGLE_NEON_GLOW" });
+  }, []);
+
+  const toggleNodeLabels = useCallback(() => {
+    dispatch({ type: "TOGGLE_NODE_LABELS" });
+  }, []);
+
+  const toggleEdgeLabels = useCallback(() => {
+    dispatch({ type: "TOGGLE_EDGE_LABELS" });
+  }, []);
+
+  const togglePlanes = useCallback(() => {
+    dispatch({ type: "TOGGLE_PLANES" });
+  }, []);
+
+  const toggleGroupings = useCallback(() => {
+    dispatch({ type: "TOGGLE_GROUPINGS" });
+  }, []);
+
+  const setPlaneShape = useCallback((planeShape: PlaneShape, defaultThickness?: number) => {
+    dispatch({ type: "SET_PLANE_SHAPE", planeShape, defaultThickness });
+  }, []);
+
+  const setLayoutMode = useCallback((layoutMode: CloudLayoutMode) => {
+    dispatch({ type: "SET_LAYOUT_MODE", layoutMode });
+  }, []);
+
+  const setPlaneThickness = useCallback((planeThickness: number) => {
+    dispatch({ type: "SET_PLANE_THICKNESS", planeThickness });
   }, []);
 
   const setDocument = useCallback((document: OntologySceneDocument) => {
@@ -507,9 +659,17 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     selectNode,
     hoverNode,
     toggleTier,
+    showAllTiers,
     setTheme,
     setBackdrop,
     toggleNeonGlow,
+    toggleNodeLabels,
+    toggleEdgeLabels,
+    togglePlanes,
+    toggleGroupings,
+    setPlaneShape,
+    setLayoutMode,
+    setPlaneThickness,
     setDocument,
     setError,
     setContextLost,

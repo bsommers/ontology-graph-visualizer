@@ -59,6 +59,56 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
 
     expect(state.orientation).toBe("tier4-roots");
     expect(state.visibleTiers).toEqual({ 1: true, 2: true, 3: true, 4: true });
+    expect(state.showNodeLabels).toBe(true);
+    expect(state.showEdgeLabels).toBe(true);
+    expect(state.showPlanes).toBe(true);
+    expect(state.showGroupings).toBe(true);
+    expect(state.planeShape).toBe("rectangular");
+    expect(state.layoutMode).toBe("grid");
+    expect(state.planeThickness).toBe(0);
+
+    state = visualizerReducer(state, { type: "TOGGLE_NODE_LABELS" });
+    expect(state.showNodeLabels).toBe(false);
+    state = visualizerReducer(state, { type: "SET_NODE_LABELS", showNodeLabels: true });
+    expect(state.showNodeLabels).toBe(true);
+
+    state = visualizerReducer(state, { type: "TOGGLE_EDGE_LABELS" });
+    expect(state.showEdgeLabels).toBe(false);
+    state = visualizerReducer(state, { type: "SET_EDGE_LABELS", showEdgeLabels: true });
+    expect(state.showEdgeLabels).toBe(true);
+
+    state = visualizerReducer(state, { type: "TOGGLE_PLANES" });
+    expect(state.showPlanes).toBe(false);
+    state = visualizerReducer(state, { type: "TOGGLE_PLANES" });
+    expect(state.showPlanes).toBe(true);
+
+    state = visualizerReducer(state, { type: "TOGGLE_GROUPINGS" });
+    expect(state.showGroupings).toBe(false);
+    state = visualizerReducer(state, { type: "TOGGLE_GROUPINGS" });
+    expect(state.showGroupings).toBe(true);
+
+    state = visualizerReducer(state, {
+      type: "SET_PLANE_SHAPE",
+      planeShape: "lenticular",
+      defaultThickness: 24,
+    });
+    expect(state.planeShape).toBe("lenticular");
+    expect(state.planeThickness).toBe(24);
+
+    state = visualizerReducer(state, { type: "SET_PLANE_THICKNESS", planeThickness: 12 });
+    expect(state.planeThickness).toBe(12);
+
+    state = visualizerReducer(state, {
+      type: "SET_PLANE_SHAPE",
+      planeShape: "rectangular",
+    });
+    expect(state.planeShape).toBe("rectangular");
+    expect(state.planeThickness).toBe(12);
+
+    state = visualizerReducer(state, { type: "SET_LAYOUT_MODE", layoutMode: "force" });
+    expect(state.layoutMode).toBe("force");
+    state = visualizerReducer(state, { type: "SET_LAYOUT_MODE", layoutMode: "gravity" });
+    expect(state.layoutMode).toBe("gravity");
 
     state = visualizerReducer(state, { type: "TOGGLE_ORIENTATION" });
     expect(state.orientation).toBe("tier4-crown");
@@ -66,6 +116,10 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     state = visualizerReducer(state, { type: "SELECT_NODE", nodeId: "Room_204" });
     expect(state.selectedNodeId).toBe("Room_204");
 
+    state = visualizerReducer(state, { type: "TOGGLE_TIER", tier: 3 });
+    expect(state.visibleTiers[3]).toBe(false);
+    state = visualizerReducer(state, { type: "SHOW_ALL_TIERS" });
+    expect(state.visibleTiers).toEqual({ 1: true, 2: true, 3: true, 4: true });
     state = visualizerReducer(state, { type: "TOGGLE_TIER", tier: 3 });
     expect(state.visibleTiers[3]).toBe(false);
 
@@ -140,6 +194,14 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     expect(
       handleVisualizerKeyDown({ key: "@" }, dispatch, camera),
     ).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "n" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "N" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "l" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "L" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "p" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "g" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "0", shiftKey: true }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: ")" }, dispatch, camera)).toBe(true);
 
     expect(actions).toEqual([
       { type: "TOGGLE_ORIENTATION" },
@@ -149,6 +211,14 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
       { type: "SET_CAMERA_PRESET", preset: "crown-up" },
       { type: "TOGGLE_TIER", tier: 1 },
       { type: "TOGGLE_TIER", tier: 2 },
+      { type: "TOGGLE_NODE_LABELS" },
+      { type: "TOGGLE_NODE_LABELS" },
+      { type: "TOGGLE_EDGE_LABELS" },
+      { type: "TOGGLE_EDGE_LABELS" },
+      { type: "TOGGLE_PLANES" },
+      { type: "TOGGLE_GROUPINGS" },
+      { type: "SHOW_ALL_TIERS" },
+      { type: "SHOW_ALL_TIERS" },
     ]);
   });
 
@@ -257,6 +327,23 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     expect(html).toContain("Outer Space");
     expect(html).toContain("Blue Sky");
     expect(html).toContain("Neon Glow");
+    expect(html).toContain("Node Labels (N)");
+    expect(html).toContain("Edge Labels (L)");
+    expect(html).toContain('data-testid="toggle-node-labels"');
+    expect(html).toContain('data-testid="toggle-edge-labels"');
+    expect(html).toContain('data-testid="toggle-tier-1"');
+    expect(html).toContain('data-testid="toggle-tier-2"');
+    expect(html).toContain('data-testid="toggle-tier-3"');
+    expect(html).toContain('data-testid="toggle-tier-4"');
+    expect(html).toContain('data-testid="show-all-tiers"');
+    expect(html).toContain('data-testid="toggle-planes"');
+    expect(html).toContain('data-testid="toggle-groupings"');
+    expect(html).toContain('data-testid="shape-rectangular"');
+    expect(html).toContain('data-testid="shape-lenticular"');
+    expect(html).toContain('data-testid="layout-grid"');
+    expect(html).toContain('data-testid="layout-force"');
+    expect(html).toContain('data-testid="layout-gravity"');
+    expect(html).toContain('data-testid="plane-thickness-slider"');
     expect(html).toContain("Stack &amp; KGs");
     expect(html).toContain("Editor");
     expect(html).toContain('data-testid="viewport-tier-labels"');

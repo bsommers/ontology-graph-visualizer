@@ -14,7 +14,12 @@ import {
 import { buildHospitalitySampleDocument } from "../ingest/hospitalitySample";
 import { DEFAULT_INGEST_LIMITS, parseJsonIr } from "../ingest/loader";
 import { parseTurtleSubset } from "../ingest/turtleLoader";
-import { computeSceneLayout } from "../layout/plateTreeLayout";
+import {
+  computePlaneThicknessBounds,
+  computeSceneLayout,
+  type CloudLayoutMode,
+  type PlaneShape,
+} from "../layout/plateTreeLayout";
 import {
   ONTOLOGY_TIERS,
   type OntologySceneDocument,
@@ -88,6 +93,34 @@ const BACKDROP_MODES: readonly { readonly id: BackdropMode; readonly label: stri
   { id: "sky", label: "Blue Sky" },
 ];
 
+const PLANE_SHAPES: readonly { readonly id: PlaneShape; readonly label: string }[] = [
+  { id: "rectangular", label: "Rect" },
+  { id: "lenticular", label: "Lenticular" },
+];
+
+const CLOUD_LAYOUT_MODES: readonly { readonly id: CloudLayoutMode; readonly label: string }[] = [
+  { id: "grid", label: "Grid" },
+  { id: "force", label: "Force" },
+  { id: "gravity", label: "Gravity" },
+];
+
+function toolbarToggleStyle(
+  active: boolean,
+  accentColor: string,
+  theme: ThemeDefinition,
+) {
+  return {
+    padding: "4px 8px",
+    fontSize: "12px",
+    fontWeight: 600,
+    borderRadius: "4px",
+    border: `1px solid ${active ? accentColor : theme.surface.border}`,
+    background: active ? accentColor : "transparent",
+    color: active ? theme.text.inverse : theme.text.primary,
+    cursor: "pointer",
+  } as const;
+}
+
 /** Resolves a lumagrid ThemeDefinition from the visualizer theme mode. */
 export function resolveLumagridTheme(
   mode: "dark" | "light" | "neon",
@@ -101,11 +134,15 @@ export function resolveLumagridTheme(
   return darkTheme;
 }
 
-/** Builds renderer-compatible color tokens matching the active theme, backdrop, and neon glow state. */
+/** Builds renderer-compatible color tokens matching the active theme, backdrop, and label/glow state. */
 export function getRendererThemeTokens(
   mode: "dark" | "light" | "neon",
   backdropMode: BackdropMode = "solid",
   neonGlow = false,
+  showNodeLabels = true,
+  showEdgeLabels = true,
+  showPlanes = true,
+  showGroupings = true,
 ): RendererThemeTokens {
   if (mode === "light") {
     return {
@@ -113,6 +150,10 @@ export function getRendererThemeTokens(
       backgroundColor: "#f3f4f6",
       backdropMode,
       neonGlow,
+      showNodeLabels,
+      showEdgeLabels,
+      showPlanes,
+      showGroupings,
       plateColors: {
         1: "#2563eb",
         2: "#0891b2",
@@ -133,6 +174,10 @@ export function getRendererThemeTokens(
       backgroundColor: "#050714",
       backdropMode,
       neonGlow,
+      showNodeLabels,
+      showEdgeLabels,
+      showPlanes,
+      showGroupings,
       plateColors: {
         1: "#00bbf9",
         2: "#9b5de5",
@@ -152,6 +197,10 @@ export function getRendererThemeTokens(
     backgroundColor: "#0f172a",
     backdropMode,
     neonGlow,
+    showNodeLabels,
+    showEdgeLabels,
+    showPlanes,
+    showGroupings,
     plateColors: {
       1: "#4e9af7",
       2: "#4dc4be",
@@ -185,9 +234,17 @@ export function VisualizerShell({
     selectNode,
     hoverNode,
     toggleTier,
+    showAllTiers,
     setTheme,
     setBackdrop,
     toggleNeonGlow,
+    toggleNodeLabels,
+    toggleEdgeLabels,
+    togglePlanes,
+    toggleGroupings,
+    setPlaneShape,
+    setLayoutMode,
+    setPlaneThickness,
     setDocument,
     setError,
     setContextLost,
@@ -196,24 +253,62 @@ export function VisualizerShell({
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<RendererAdapter | null>(null);
+  const orientationRef = useRef(state.orientation);
   const [tiltDeg, setTiltDeg] = useState(0);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [leftTab, setLeftTab] = useState<"analytics" | "stack" | "editor">("analytics");
 
   const activeTheme = resolveLumagridTheme(state.themeMode);
   const rendererTheme = useMemo(
-    () => getRendererThemeTokens(state.themeMode, state.backdropMode, state.neonGlow),
-    [state.themeMode, state.backdropMode, state.neonGlow],
+    () =>
+      getRendererThemeTokens(
+        state.themeMode,
+        state.backdropMode,
+        state.neonGlow,
+        state.showNodeLabels,
+        state.showEdgeLabels,
+        state.showPlanes,
+        state.showGroupings,
+      ),
+    [
+      state.themeMode,
+      state.backdropMode,
+      state.neonGlow,
+      state.showNodeLabels,
+      state.showEdgeLabels,
+      state.showPlanes,
+      state.showGroupings,
+    ],
   );
 
-  const layoutBounds = useMemo(
+  const thicknessBounds = useMemo(
+    () => computePlaneThicknessBounds(state.document),
+    [state.document],
+  );
+  const effectiveThickness = Math.min(
+    thicknessBounds.max,
+    Math.max(thicknessBounds.min, state.planeThickness),
+  );
+
+  const activeLayout = useMemo(
     () =>
       computeSceneLayout(state.document, {
         orientation: state.orientation,
         reducedMotion: state.reducedMotion,
-      }).bounds,
-    [state.document, state.orientation, state.reducedMotion],
+        planeShape: state.planeShape,
+        layoutMode: state.layoutMode,
+        planeThickness: effectiveThickness,
+      }),
+    [
+      state.document,
+      state.orientation,
+      state.reducedMotion,
+      state.planeShape,
+      state.layoutMode,
+      effectiveThickness,
+    ],
   );
+  const layoutBounds = activeLayout.bounds;
 
   useEffect(() => {
     const container = viewportRef.current;
@@ -251,7 +346,7 @@ export function VisualizerShell({
     }
 
     setWebglUnavailable(false);
-    renderer.setDocument(state.document);
+    renderer.setDocument(state.document, activeLayout);
     renderer.setOrientation(state.orientation, state.reducedMotion);
     renderer.setSelection({
       selectedNodeId: state.selectedNodeId,
@@ -282,12 +377,29 @@ export function VisualizerShell({
   }, [createRenderer]);
 
   useEffect(() => {
+    orientationRef.current = state.orientation;
+  }, [state.orientation]);
+
+  useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) {
       return;
     }
-    renderer.setDocument(state.document);
-  }, [state.document]);
+    const sceneLayoutForDoc = computeSceneLayout(state.document, {
+      orientation: orientationRef.current,
+      reducedMotion: state.reducedMotion,
+      planeShape: state.planeShape,
+      layoutMode: state.layoutMode,
+      planeThickness: effectiveThickness,
+    });
+    renderer.setDocument(state.document, sceneLayoutForDoc);
+  }, [
+    state.document,
+    state.planeShape,
+    state.layoutMode,
+    effectiveThickness,
+    state.reducedMotion,
+  ]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -650,6 +762,192 @@ export function VisualizerShell({
             >
               Neon Glow
             </button>
+
+            <div role="group" aria-label="Labels" style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              <button
+                type="button"
+                data-testid="toggle-node-labels"
+                aria-pressed={state.showNodeLabels}
+                onClick={toggleNodeLabels}
+                title="Toggle 3D node labels (N)"
+                style={{
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "4px",
+                  border: `1px solid ${
+                    state.showNodeLabels
+                      ? activeTheme.colors.categorical[0]
+                      : activeTheme.surface.border
+                  }`,
+                  background: state.showNodeLabels
+                    ? activeTheme.colors.categorical[0]
+                    : "transparent",
+                  color: state.showNodeLabels
+                    ? activeTheme.text.inverse
+                    : activeTheme.text.primary,
+                  cursor: "pointer",
+                }}
+              >
+                Node Labels (N)
+              </button>
+              <button
+                type="button"
+                data-testid="toggle-edge-labels"
+                aria-pressed={state.showEdgeLabels}
+                onClick={toggleEdgeLabels}
+                title="Toggle 3D edge labels (L)"
+                style={{
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  borderRadius: "4px",
+                  border: `1px solid ${
+                    state.showEdgeLabels
+                      ? activeTheme.colors.categorical[0]
+                      : activeTheme.surface.border
+                  }`,
+                  background: state.showEdgeLabels
+                    ? activeTheme.colors.categorical[0]
+                    : "transparent",
+                  color: state.showEdgeLabels
+                    ? activeTheme.text.inverse
+                    : activeTheme.text.primary,
+                  cursor: "pointer",
+                }}
+              >
+                Edge Labels (L)
+              </button>
+            </div>
+
+            <div role="group" aria-label="Tier visibility" style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              {ONTOLOGY_TIERS.map((spec) => {
+                const active = state.visibleTiers[spec.tier];
+                return (
+                  <button
+                    key={spec.tier}
+                    type="button"
+                    data-testid={`toggle-tier-${spec.tier}`}
+                    aria-pressed={active}
+                    onClick={() => toggleTier(spec.tier)}
+                    title={`Toggle Tier ${spec.tier} (Shift+${spec.tier})`}
+                    style={toolbarToggleStyle(
+                      active,
+                      rendererTheme.plateColors[spec.tier],
+                      activeTheme,
+                    )}
+                  >
+                    T{spec.tier}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                data-testid="show-all-tiers"
+                onClick={showAllTiers}
+                title="Show all tiers (Shift+0)"
+                style={toolbarToggleStyle(
+                  false,
+                  activeTheme.colors.categorical[0],
+                  activeTheme,
+                )}
+              >
+                All
+              </button>
+            </div>
+
+            <div role="group" aria-label="Plane visibility" style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              <button
+                type="button"
+                data-testid="toggle-planes"
+                aria-pressed={state.showPlanes}
+                onClick={togglePlanes}
+                title="Toggle tier planes (P)"
+                style={toolbarToggleStyle(
+                  state.showPlanes,
+                  activeTheme.colors.categorical[2],
+                  activeTheme,
+                )}
+              >
+                Planes (P)
+              </button>
+              <button
+                type="button"
+                data-testid="toggle-groupings"
+                aria-pressed={state.showGroupings}
+                onClick={toggleGroupings}
+                title="Toggle subgraph groupings (G)"
+                style={toolbarToggleStyle(
+                  state.showGroupings,
+                  activeTheme.colors.categorical[2],
+                  activeTheme,
+                )}
+              >
+                Groupings (G)
+              </button>
+            </div>
+
+            <div role="group" aria-label="Cloud shape" style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              {PLANE_SHAPES.map((shape) => {
+                const active = state.planeShape === shape.id;
+                return (
+                  <button
+                    key={shape.id}
+                    type="button"
+                    data-testid={`shape-${shape.id}`}
+                    aria-pressed={active}
+                    onClick={() =>
+                      shape.id === "lenticular"
+                        ? setPlaneShape("lenticular", thicknessBounds.defaultThickness)
+                        : setPlaneShape("rectangular")
+                    }
+                    style={toolbarToggleStyle(
+                      active,
+                      activeTheme.colors.categorical[4],
+                      activeTheme,
+                    )}
+                  >
+                    {shape.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div role="group" aria-label="Cluster layout" style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              {CLOUD_LAYOUT_MODES.map((mode) => {
+                const active = state.layoutMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    data-testid={`layout-${mode.id}`}
+                    aria-pressed={active}
+                    onClick={() => setLayoutMode(mode.id)}
+                    style={toolbarToggleStyle(
+                      active,
+                      activeTheme.colors.categorical[5],
+                      activeTheme,
+                    )}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px" }}>
+              <span>Thickness: {effectiveThickness} (0–{thicknessBounds.max})</span>
+              <input
+                data-testid="plane-thickness-slider"
+                type="range"
+                min={thicknessBounds.min}
+                max={thicknessBounds.max}
+                step={thicknessBounds.step}
+                value={effectiveThickness}
+                aria-label="Plane thickness"
+                onChange={(e) => setPlaneThickness(Number(e.target.value))}
+              />
+            </label>
 
             <label
               style={{

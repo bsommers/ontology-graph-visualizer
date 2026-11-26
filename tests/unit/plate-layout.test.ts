@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LAYOUT_CONFIG,
+  computePlaneThicknessBounds,
   computePlateElevations,
   computeSceneLayout,
   interpolatePlateElevations,
@@ -268,6 +269,203 @@ describe("plateTreeLayout", () => {
         expect(flipped.nodes[nodeId].position.z).toBe(first.nodes[nodeId].position.z);
         expect(flipped.nodes[nodeId].position.y).toBe(-first.nodes[nodeId].position.y);
       }
+    });
+  });
+
+  describe("cloud shapes, cluster modes, and thickness bounds", () => {
+    function buildDenseHubClusterDoc(): OntologySceneDocument {
+      const graphs: SubgraphDescriptor[] = [
+        { id: "t1-core", label: "T1 Core", tier: 1 },
+        { id: "t2-mid", label: "T2 Mid", tier: 2 },
+        { id: "t3-dom", label: "T3 Dom", tier: 3 },
+        { id: "t4-heavy", label: "T4 Heavy", tier: 4 },
+        { id: "t4-light-a", label: "T4 Light A", tier: 4 },
+        { id: "t4-light-b", label: "T4 Light B", tier: 4 },
+        { id: "t4-light-c", label: "T4 Light C", tier: 4 },
+      ];
+
+      const nodes: OntologyNode[] = [
+        { id: "t1-root", label: "T1 Root", tier: 1, graphId: "t1-core", kind: "class" },
+        { id: "t2-hub", label: "T2 Hub", tier: 2, graphId: "t2-mid", kind: "class" },
+        { id: "t3-hub", label: "T3 Hub", tier: 3, graphId: "t3-dom", kind: "class" },
+        { id: "t4-hub", label: "T4 Hub", tier: 4, graphId: "t4-heavy", kind: "instance" },
+      ];
+
+      const edges: OntologyEdge[] = [
+        { id: "x-1", source: "t2-hub", target: "t1-root", predicate: "rdfs:subClassOf" },
+        { id: "x-2", source: "t3-hub", target: "t2-hub", predicate: "rdfs:subClassOf" },
+        { id: "x-3", source: "t4-hub", target: "t3-hub", predicate: "rdf:type" },
+      ];
+
+      for (let i = 0; i < 15; i += 1) {
+        const id = `heavy-leaf-${i}`;
+        nodes.push({ id, label: id, tier: 4, graphId: "t4-heavy", kind: "instance" });
+        edges.push({ id: `e-h-${i}`, source: id, target: "t4-hub", predicate: "rel:attachedTo" });
+      }
+
+      const lightGraphs = ["t4-light-a", "t4-light-b", "t4-light-c"];
+      for (const gId of lightGraphs) {
+        for (let i = 0; i < 12; i += 1) {
+          const id = `${gId}-n-${i}`;
+          nodes.push({ id, label: id, tier: 4, graphId: gId, kind: "instance" });
+          if (i > 0) {
+            edges.push({
+              id: `e-${gId}-${i}`,
+              source: id,
+              target: `${gId}-n-0`,
+              predicate: "rel:linkedTo",
+            });
+          }
+        }
+      }
+
+      return {
+        schemaVersion: "1.0.0",
+        id: "dense-hub-doc",
+        title: "Dense Hub Cluster",
+        graphs,
+        nodes,
+        edges,
+      };
+    }
+
+    it("computes auto-bounded planeThicknessBounds across default and custom plateSpacingY", () => {
+      const doc = buildDenseHubClusterDoc();
+      const defaultBounds = computePlaneThicknessBounds(doc);
+      expect(defaultBounds.min).toBe(0);
+      expect(defaultBounds.step).toBe(1);
+      expect(defaultBounds.max).toBeLessThanOrEqual(
+        Math.floor(DEFAULT_LAYOUT_CONFIG.plateSpacingY * 0.65),
+      );
+      expect(defaultBounds.defaultThickness).toBeGreaterThan(0);
+      expect(defaultBounds.defaultThickness).toBeLessThanOrEqual(defaultBounds.max);
+      expect(defaultBounds.defaultThickness).toBe(Math.round(defaultBounds.max * 0.55));
+
+      const tightBounds = computePlaneThicknessBounds(doc, 24);
+      expect(tightBounds.min).toBe(0);
+      expect(tightBounds.max).toBeLessThanOrEqual(Math.floor(24 * 0.65));
+      expect(tightBounds.defaultThickness).toBeGreaterThan(0);
+      expect(tightBounds.defaultThickness).toBeLessThanOrEqual(tightBounds.max);
+
+      const wideBounds = computePlaneThicknessBounds(doc, 240);
+      expect(wideBounds.max).toBeGreaterThanOrEqual(defaultBounds.max);
+      expect(wideBounds.max).toBeLessThanOrEqual(Math.floor(240 * 0.65));
+    });
+
+    it("clamps negative and excessive planeThickness to [0, thicknessBounds.max]", () => {
+      const doc = buildMultiSubgraphDoc();
+      const negLayout = computeSceneLayout(doc, { planeThickness: -25 });
+      expect(negLayout.planeThickness).toBe(0);
+      for (const node of Object.values(negLayout.nodes)) {
+        expect(node.position.y).toBe(negLayout.plates[node.tier].y);
+      }
+
+      const maxLayout = computeSceneLayout(doc, { planeThickness: 9999 });
+      expect(maxLayout.planeThickness).toBe(maxLayout.thicknessBounds.max);
+      for (const node of Object.values(maxLayout.nodes)) {
+        const dy = Math.abs(node.position.y - maxLayout.plates[node.tier].y);
+        expect(dy).toBeLessThanOrEqual(maxLayout.planeThickness / 2 + 1e-6);
+      }
+      expect(maxLayout.bounds.min.y).toBeLessThanOrEqual(
+        maxLayout.plates[4].y - maxLayout.planeThickness / 2 + 1e-6,
+      );
+      expect(maxLayout.bounds.max.y).toBeGreaterThanOrEqual(
+        maxLayout.plates[1].y + maxLayout.planeThickness / 2 - 1e-6,
+      );
+    });
+
+    it("enforces elliptical plate containment and lens-tapered thickness in lenticular mode", () => {
+      const doc = buildDenseHubClusterDoc();
+      const layout = computeSceneLayout(doc, {
+        planeShape: "lenticular",
+        layoutMode: "grid",
+        planeThickness: 40,
+        seed: 19,
+      });
+
+      expect(layout.planeShape).toBe("lenticular");
+      expect(layout.planeThickness).toBe(40);
+
+      const plate4 = layout.plates[4];
+      const rx4 = plate4.width / 2;
+      const rz4 = plate4.depth / 2;
+      const centerOffsets: number[] = [];
+      const rimOffsets: number[] = [];
+
+      for (const node of Object.values(layout.nodes)) {
+        const plate = layout.plates[node.tier];
+        const rx = plate.width / 2;
+        const rz = plate.depth / 2;
+        const ellipseVal = (node.position.x / rx) ** 2 + (node.position.z / rz) ** 2;
+        expect(ellipseVal).toBeLessThanOrEqual(1 + 1e-6);
+
+        const r = Math.min(1, Math.hypot(node.position.x / rx, node.position.z / rz));
+        const localHalf = (layout.planeThickness / 2) * Math.sqrt(Math.max(0, 1 - r * r));
+        const absDy = Math.abs(node.position.y - plate.y);
+        expect(absDy).toBeLessThanOrEqual(localHalf + 1e-6);
+
+        if (node.tier === 4) {
+          const r4 = Math.hypot(node.position.x / rx4, node.position.z / rz4);
+          if (r4 < 0.35) {
+            centerOffsets.push(absDy);
+          } else if (r4 > 0.65) {
+            rimOffsets.push(absDy);
+          }
+        }
+      }
+
+      expect(centerOffsets.length).toBeGreaterThan(0);
+      expect(rimOffsets.length).toBeGreaterThan(0);
+      const meanCenter = centerOffsets.reduce((a, b) => a + b, 0) / centerOffsets.length;
+      const meanRim = rimOffsets.reduce((a, b) => a + b, 0) / rimOffsets.length;
+      expect(meanRim).toBeLessThan(meanCenter);
+    });
+
+    it("lays out force and gravity modes deterministically within plate bounds and centers hubs", () => {
+      const doc = buildDenseHubClusterDoc();
+
+      const forceA = computeSceneLayout(doc, { layoutMode: "force", seed: 101 });
+      const forceB = computeSceneLayout(doc, { layoutMode: "force", seed: 101 });
+      expect(forceA).toEqual(forceB);
+
+      const gravityA = computeSceneLayout(doc, { layoutMode: "gravity", seed: 101 });
+      const gravityB = computeSceneLayout(doc, { layoutMode: "gravity", seed: 101 });
+      expect(gravityA).toEqual(gravityB);
+
+      for (const layout of [forceA, gravityA]) {
+        for (const node of Object.values(layout.nodes)) {
+          expect(Number.isFinite(node.position.x)).toBe(true);
+          expect(Number.isFinite(node.position.y)).toBe(true);
+          expect(Number.isFinite(node.position.z)).toBe(true);
+          const plate = layout.plates[node.tier];
+          expect(Math.abs(node.position.x)).toBeLessThanOrEqual(plate.width / 2 + 1e-6);
+          expect(Math.abs(node.position.z)).toBeLessThanOrEqual(plate.depth / 2 + 1e-6);
+        }
+      }
+
+      const heavySg = gravityA.subgraphs.find((sg) => sg.graphId === "t4-heavy");
+      expect(heavySg).toBeDefined();
+      const hubPos = gravityA.nodes["t4-hub"].position;
+      const hubDistToCluster = Math.hypot(
+        hubPos.x - heavySg!.center.x,
+        hubPos.z - heavySg!.center.z,
+      );
+      const hubDistToPlateCenter = Math.hypot(hubPos.x, hubPos.z);
+
+      let maxLeafDistToCluster = 0;
+      let maxLeafDistToPlateCenter = 0;
+      for (let i = 0; i < 15; i += 1) {
+        const leafPos = gravityA.nodes[`heavy-leaf-${i}`].position;
+        const dCluster = Math.hypot(
+          leafPos.x - heavySg!.center.x,
+          leafPos.z - heavySg!.center.z,
+        );
+        const dPlate = Math.hypot(leafPos.x, leafPos.z);
+        if (dCluster > maxLeafDistToCluster) maxLeafDistToCluster = dCluster;
+        if (dPlate > maxLeafDistToPlateCenter) maxLeafDistToPlateCenter = dPlate;
+      }
+      expect(hubDistToCluster).toBeLessThan(maxLeafDistToCluster);
+      expect(hubDistToPlateCenter).toBeLessThan(maxLeafDistToPlateCenter);
     });
   });
 });

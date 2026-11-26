@@ -17,6 +17,7 @@ import {
   validateSceneDocument,
   type EdgeRelationKind,
   type NodeKind,
+  type OntologyEdge,
   type OntologyNode,
   type OntologySceneDocument,
   type OntologyTier,
@@ -63,10 +64,20 @@ const SUBGRAPH_OFFSET_Y = 1.0;
 const EDGE_SEGMENTS = 20;
 const GLOW_RADIAL_SEGMENTS = 6;
 const BACKDROP_DOME_RADIUS = 2600;
+const MAX_NODE_LABELS = 500;
+const MAX_EDGE_LABELS = 800;
+const NODE_LABEL_OFFSET_Y = 5.2;
+const EDGE_LABEL_OFFSET_Y = 2.0;
+const NODE_LABEL_HEIGHT = 3.8;
+const EDGE_LABEL_HEIGHT = 2.7;
 
 export const DEFAULT_DARK_RENDERER_THEME: RendererThemeTokens = {
   mode: "dark",
   backgroundColor: "#111827",
+  showNodeLabels: true,
+  showEdgeLabels: true,
+  showPlanes: true,
+  showGroupings: true,
   plateColors: {
     1: "#4e9af7",
     2: "#4dc4be",
@@ -84,6 +95,10 @@ export const DEFAULT_DARK_RENDERER_THEME: RendererThemeTokens = {
 export const DEFAULT_LIGHT_RENDERER_THEME: RendererThemeTokens = {
   mode: "light",
   backgroundColor: "#f8fafc",
+  showNodeLabels: true,
+  showEdgeLabels: true,
+  showPlanes: true,
+  showGroupings: true,
   plateColors: {
     1: "#2171b5",
     2: "#3b9b96",
@@ -101,6 +116,10 @@ export const DEFAULT_LIGHT_RENDERER_THEME: RendererThemeTokens = {
 export const DEFAULT_NEON_RENDERER_THEME: RendererThemeTokens = {
   mode: "neon",
   backgroundColor: "#050714",
+  showNodeLabels: true,
+  showEdgeLabels: true,
+  showPlanes: true,
+  showGroupings: true,
   plateColors: {
     1: "#00e5ff",
     2: "#7c4dff",
@@ -128,6 +147,10 @@ export function createRendererThemeTokens(
   return {
     mode: source.mode,
     backgroundColor: source.backgroundColor,
+    showNodeLabels: source.showNodeLabels ?? true,
+    showEdgeLabels: source.showEdgeLabels ?? true,
+    showPlanes: source.showPlanes ?? true,
+    showGroupings: source.showGroupings ?? true,
     plateColors: { ...source.plateColors },
     edgeColors: { ...source.edgeColors },
     highlightColor: source.highlightColor,
@@ -176,6 +199,7 @@ export interface OntologySceneRendererOptions {
 
 interface PlateRenderEntry {
   readonly geometry: PlateGeometry;
+  readonly baseOffsetY: number;
   readonly mesh: THREE.Mesh;
   readonly material: THREE.MeshPhongMaterial;
   readonly borderMaterial: THREE.LineBasicMaterial;
@@ -198,6 +222,9 @@ interface NodeRenderEntry {
   readonly currentPos: { x: number; y: number; z: number };
   readonly mesh: THREE.InstancedMesh;
   readonly instanceId: number;
+  labelSprite: THREE.Sprite | null;
+  labelMaterial: THREE.SpriteMaterial | null;
+  labelAspect: number;
 }
 
 interface EdgeMaterialGroup {
@@ -213,6 +240,7 @@ interface EdgeGlowMaterialGroup {
 }
 
 interface EdgeRenderEntry {
+  readonly edge: OntologyEdge;
   readonly routed: RoutedEdge;
   readonly sourceTier: OntologyTier;
   readonly targetTier: OntologyTier;
@@ -227,6 +255,10 @@ interface EdgeRenderEntry {
   readonly glowPosAttr: THREE.BufferAttribute;
   readonly glowNormAttr: THREE.BufferAttribute;
   readonly glowRadius: number;
+  labelSprite: THREE.Sprite | null;
+  labelMaterial: THREE.SpriteMaterial | null;
+  labelAspect: number;
+  readonly midpoint: { x: number; y: number; z: number };
 }
 
 interface FlipTransitionState {
@@ -274,6 +306,27 @@ function createDefaultBackendFactory(): BackendFactory {
   };
 }
 
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 function createPlateLabelTexture(
   label: string,
   accentHex: string,
@@ -302,17 +355,7 @@ function createPlateLabelTexture(
   const y = 6;
   const w = canvas.width - 12;
   const h = canvas.height - 12;
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+  drawRoundedRectPath(ctx, x, y, w, h, r);
 
   ctx.fillStyle = bgFill;
   ctx.fill();
@@ -333,6 +376,100 @@ function createPlateLabelTexture(
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   return texture;
+}
+
+interface EntityLabelTextureResult {
+  readonly texture: THREE.CanvasTexture;
+  readonly aspect: number;
+}
+
+function createEntityLabelTexture(
+  text: string,
+  accentHex: string,
+  mode: RendererThemeTokens["mode"],
+  variant: "node" | "edge",
+): EntityLabelTextureResult | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) {
+    return null;
+  }
+
+  const isNode = variant === "node";
+  const maxChars = isNode ? 28 : 24;
+  const trimmed = text.trim() || " ";
+  const displayText =
+    trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
+
+  const minWidth = isNode ? 160 : 132;
+  const maxWidth = isNode ? 440 : 360;
+  const height = isNode ? 56 : 44;
+  const font = isNode
+    ? "600 22px system-ui, -apple-system, Segoe UI, sans-serif"
+    : "600 17px system-ui, -apple-system, Segoe UI, sans-serif";
+  const fallbackCharWidth = isNode ? 12.5 : 9.5;
+  const horizontalPadding = isNode ? 44 : 36;
+
+  ctx.font = font;
+  const measuredWidth =
+    typeof ctx.measureText === "function"
+      ? ctx.measureText(displayText).width
+      : displayText.length * fallbackCharWidth;
+  const safeTextWidth =
+    Number.isFinite(measuredWidth) && measuredWidth > 0
+      ? measuredWidth
+      : displayText.length * fallbackCharWidth;
+
+  canvas.width = Math.round(
+    Math.min(maxWidth, Math.max(minWidth, safeTextWidth + horizontalPadding)),
+  );
+  canvas.height = height;
+
+  const isLight = mode === "light";
+  const isNeon = mode === "neon";
+  const bgFill = isLight
+    ? "rgba(248, 250, 252, 0.94)"
+    : isNeon
+      ? "rgba(5, 7, 20, 0.92)"
+      : "rgba(15, 23, 42, 0.90)";
+  const textFill = isLight ? "#0f172a" : "#f8fafc";
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const pad = 3;
+  const w = canvas.width - pad * 2;
+  const h = canvas.height - pad * 2;
+  drawRoundedRectPath(ctx, pad, pad, w, h, isNode ? 12 : 10);
+
+  ctx.fillStyle = bgFill;
+  ctx.fill();
+  ctx.lineWidth = isNeon ? 2.5 : 2;
+  ctx.strokeStyle = accentHex;
+  ctx.stroke();
+
+  const barWidth = isNode ? 6 : 5;
+  const barInsetY = isNode ? 9 : 7;
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(pad + 9, pad + barInsetY, barWidth, h - barInsetY * 2);
+
+  const textX = pad + 9 + barWidth + (isNode ? 10 : 8);
+  const maxDrawWidth = Math.max(24, canvas.width - textX - pad - 10);
+  ctx.fillStyle = textFill;
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  ctx.fillText(displayText, textX, canvas.height / 2, maxDrawWidth);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return {
+    texture,
+    aspect: canvas.width / canvas.height,
+  };
 }
 
 const FILAMENT_GLOW_VERTEX_SHADER = `
@@ -653,6 +790,7 @@ export class OntologySceneRenderer implements RendererAdapter {
   private edgeEntries: EdgeRenderEntry[] = [];
   private edgeMaterials: Record<EdgeRelationKind, EdgeMaterialGroup> | null = null;
   private edgeGlowMaterials: Record<EdgeRelationKind, EdgeGlowMaterialGroup> | null = null;
+  private labelTextureCache = new Map<string, EntityLabelTextureResult>();
 
   private activePointer: PointerInteractionState | null = null;
   private lastHoveredNodeId: string | null = null;
@@ -1028,14 +1166,32 @@ export class OntologySceneRenderer implements RendererAdapter {
   }
 
   setTheme(theme: RendererThemeTokens): void {
+    const prevTheme = this.theme;
     const nextBackdrop: BackdropMode = theme.backdropMode ?? "solid";
     const backdropChanged = nextBackdrop !== this.activeBackdropMode;
+    const nextShowNodeLabels = theme.showNodeLabels ?? prevTheme.showNodeLabels ?? true;
+    const nextShowEdgeLabels = theme.showEdgeLabels ?? prevTheme.showEdgeLabels ?? true;
+    const nextShowPlanes = theme.showPlanes ?? prevTheme.showPlanes ?? true;
+    const nextShowGroupings = theme.showGroupings ?? prevTheme.showGroupings ?? true;
+
+    const modeChanged = prevTheme.mode !== theme.mode;
+    const plateColorsChanged = TIERS.some(
+      (tier) => prevTheme.plateColors[tier] !== theme.plateColors[tier],
+    );
+    const edgeColorsChanged =
+      prevTheme.edgeColors.intraGraph !== theme.edgeColors.intraGraph ||
+      prevTheme.edgeColors.interGraph !== theme.edgeColors.interGraph ||
+      prevTheme.edgeColors.crossTier !== theme.edgeColors.crossTier;
 
     this.theme = {
       mode: theme.mode,
       backgroundColor: theme.backgroundColor,
       backdropMode: nextBackdrop,
       neonGlow: Boolean(theme.neonGlow),
+      showNodeLabels: nextShowNodeLabels,
+      showEdgeLabels: nextShowEdgeLabels,
+      showPlanes: nextShowPlanes,
+      showGroupings: nextShowGroupings,
       plateColors: { ...theme.plateColors },
       edgeColors: { ...theme.edgeColors },
       highlightColor: theme.highlightColor,
@@ -1126,6 +1282,16 @@ export class OntologySceneRenderer implements RendererAdapter {
       }
     }
 
+    if (modeChanged || plateColorsChanged || edgeColorsChanged) {
+      this.refreshEntityLabelTextures();
+    }
+    if (nextShowNodeLabels) {
+      this.ensureNodeLabelSprites();
+    }
+    if (nextShowEdgeLabels) {
+      this.ensureEdgeLabelSprites();
+    }
+
     this.applySelectionStyles();
     this.renderFrame();
   }
@@ -1203,8 +1369,8 @@ export class OntologySceneRenderer implements RendererAdapter {
     }
 
     const visiblePlates: THREE.Object3D[] = [];
-    for (const [tier, plate] of this.plateEntries.entries()) {
-      if (this.selection.visibleTiers[tier]) {
+    for (const plate of this.plateEntries.values()) {
+      if (plate.mesh.visible) {
         visiblePlates.push(plate.mesh);
       }
     }
@@ -1333,16 +1499,27 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.edgeEntries = [];
     this.edgeMaterials = null;
     this.edgeGlowMaterials = null;
+    this.labelTextureCache.clear();
   }
 
   private buildSceneGraph(doc: OntologySceneDocument, layout: SceneLayoutResult): void {
+    const isLenticular = layout.planeShape === "lenticular";
+    const plateSlabThickness = Math.max(PLATE_THICKNESS, layout.planeThickness);
+    const baseOffsetY = layout.planeThickness > 0 ? 0 : PLATE_OFFSET_Y;
+    const useEllipticalSubgraphs = isLenticular || layout.layoutMode !== "grid";
+
     // 1) Horizontal tier plates (Tier 1..4)
     for (const tier of TIERS) {
       const plate = layout.plates[tier];
       const hex = this.theme.plateColors[tier];
       const plateGeom = this.trackGeometry(
-        new THREE.BoxGeometry(plate.width, PLATE_THICKNESS, plate.depth),
+        isLenticular
+          ? new THREE.SphereGeometry(1, 40, 18)
+          : new THREE.BoxGeometry(plate.width, plateSlabThickness, plate.depth),
       );
+      if (isLenticular) {
+        plateGeom.scale(plate.width / 2, plateSlabThickness / 2, plate.depth / 2);
+      }
       const plateMat = this.trackMaterial(
         new THREE.MeshPhongMaterial({
           color: hex,
@@ -1353,19 +1530,36 @@ export class OntologySceneRenderer implements RendererAdapter {
         }),
       );
       const plateMesh = new THREE.Mesh(plateGeom, plateMat);
-      plateMesh.position.set(0, plate.y - PLATE_OFFSET_Y, 0);
+      plateMesh.position.set(0, plate.y - baseOffsetY, 0);
       plateMesh.userData = { hitKind: "plate", tier };
 
-      const borderGeom = this.trackGeometry(new THREE.EdgesGeometry(plateGeom));
       const borderMat = this.trackMaterial(
         new THREE.LineBasicMaterial({
           color: hex,
           transparent: true,
-          opacity: 0.45,
+          opacity: this.theme.neonGlow ? 0.88 : 0.45,
         }),
       );
-      const border = new THREE.LineSegments(borderGeom, borderMat);
-      plateMesh.add(border);
+      if (isLenticular) {
+        const ringSegments = 64;
+        const ringPositions = new Float32Array(ringSegments * 3);
+        const rx = plate.width / 2;
+        const rz = plate.depth / 2;
+        for (let i = 0; i < ringSegments; i += 1) {
+          const theta = (i / ringSegments) * Math.PI * 2;
+          ringPositions[i * 3] = rx * Math.cos(theta);
+          ringPositions[i * 3 + 1] = 0;
+          ringPositions[i * 3 + 2] = rz * Math.sin(theta);
+        }
+        const borderGeom = this.trackGeometry(new THREE.BufferGeometry());
+        borderGeom.setAttribute("position", new THREE.BufferAttribute(ringPositions, 3));
+        const border = new THREE.LineLoop(borderGeom, borderMat);
+        plateMesh.add(border);
+      } else {
+        const borderGeom = this.trackGeometry(new THREE.EdgesGeometry(plateGeom));
+        const border = new THREE.LineSegments(borderGeom, borderMat);
+        plateMesh.add(border);
+      }
 
       const tierLabel =
         ONTOLOGY_TIERS.find((spec) => spec.tier === tier)?.label ?? `Tier ${tier}`;
@@ -1386,7 +1580,7 @@ export class OntologySceneRenderer implements RendererAdapter {
         sprite.scale.set(spriteWidth, spriteHeight, 1);
         sprite.position.set(
           -plate.width / 2 + spriteWidth / 2,
-          PLATE_THICKNESS / 2 + spriteHeight / 2 + 4,
+          plateSlabThickness / 2 + spriteHeight / 2 + 4,
           plate.depth / 2 + 12,
         );
         sprite.raycast = () => {};
@@ -1396,6 +1590,7 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.contentGroup.add(plateMesh);
       this.plateEntries.set(tier, {
         geometry: plate,
+        baseOffsetY,
         mesh: plateMesh,
         material: plateMat,
         borderMaterial: borderMat,
@@ -1408,8 +1603,13 @@ export class OntologySceneRenderer implements RendererAdapter {
     for (const sg of layout.subgraphs) {
       const hex = this.theme.plateColors[sg.tier];
       const sgGeom = this.trackGeometry(
-        new THREE.BoxGeometry(sg.width, SUBGRAPH_THICKNESS, sg.depth),
+        useEllipticalSubgraphs
+          ? new THREE.CylinderGeometry(1, 1, SUBGRAPH_THICKNESS, 32)
+          : new THREE.BoxGeometry(sg.width, SUBGRAPH_THICKNESS, sg.depth),
       );
+      if (useEllipticalSubgraphs) {
+        sgGeom.scale(sg.width / 2, 1, sg.depth / 2);
+      }
       const sgMat = this.trackMaterial(
         new THREE.MeshPhongMaterial({
           color: hex,
@@ -1423,7 +1623,6 @@ export class OntologySceneRenderer implements RendererAdapter {
       sgMesh.position.set(sg.center.x, sg.center.y - SUBGRAPH_OFFSET_Y, sg.center.z);
       sgMesh.userData = { hitKind: "subgraph", graphId: sg.graphId, tier: sg.tier };
 
-      const sgBorderGeom = this.trackGeometry(new THREE.EdgesGeometry(sgGeom));
       const sgBorderMat = this.trackMaterial(
         new THREE.LineBasicMaterial({
           color: hex,
@@ -1431,8 +1630,27 @@ export class OntologySceneRenderer implements RendererAdapter {
           opacity: 0.6,
         }),
       );
-      const sgBorder = new THREE.LineSegments(sgBorderGeom, sgBorderMat);
-      sgMesh.add(sgBorder);
+      if (useEllipticalSubgraphs) {
+        const sgRingSegments = 32;
+        const sgRingPositions = new Float32Array(sgRingSegments * 3);
+        const sgRx = sg.width / 2;
+        const sgRz = sg.depth / 2;
+        const sgRimY = SUBGRAPH_THICKNESS / 2 + 0.05;
+        for (let i = 0; i < sgRingSegments; i += 1) {
+          const theta = (i / sgRingSegments) * Math.PI * 2;
+          sgRingPositions[i * 3] = sgRx * Math.cos(theta);
+          sgRingPositions[i * 3 + 1] = sgRimY;
+          sgRingPositions[i * 3 + 2] = sgRz * Math.sin(theta);
+        }
+        const sgBorderGeom = this.trackGeometry(new THREE.BufferGeometry());
+        sgBorderGeom.setAttribute("position", new THREE.BufferAttribute(sgRingPositions, 3));
+        const sgBorder = new THREE.LineLoop(sgBorderGeom, sgBorderMat);
+        sgMesh.add(sgBorder);
+      } else {
+        const sgBorderGeom = this.trackGeometry(new THREE.EdgesGeometry(sgGeom));
+        const sgBorder = new THREE.LineSegments(sgBorderGeom, sgBorderMat);
+        sgMesh.add(sgBorder);
+      }
 
       this.contentGroup.add(sgMesh);
       this.subgraphEntries.push({
@@ -1495,6 +1713,9 @@ export class OntologySceneRenderer implements RendererAdapter {
           },
           mesh,
           instanceId,
+          labelSprite: null,
+          labelMaterial: null,
+          labelAspect: 1,
         });
       }
 
@@ -1513,6 +1734,9 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.edgeGlowMaterials = this.createEdgeGlowMaterials();
     const vertexCount = EDGE_SEGMENTS + 1;
     const glowVertexCount = vertexCount * GLOW_RADIAL_SEGMENTS;
+    const edgeById = new Map<string, OntologyEdge>(
+      doc.edges.map((edge) => [edge.id, edge]),
+    );
 
     for (const routed of layout.edges) {
       const sourceNode = layout.nodes[routed.source];
@@ -1542,7 +1766,15 @@ export class OntologySceneRenderer implements RendererAdapter {
       glowMesh.visible = Boolean(this.theme.neonGlow);
       glowMesh.raycast = () => {};
 
+      const edge: OntologyEdge = edgeById.get(routed.id) ?? {
+        id: routed.id,
+        source: routed.source,
+        target: routed.target,
+        predicate: routed.id,
+      };
+
       const entry: EdgeRenderEntry = {
+        edge,
         routed,
         sourceTier: sourceNode.tier,
         targetTier: targetNode.tier,
@@ -1557,6 +1789,10 @@ export class OntologySceneRenderer implements RendererAdapter {
         glowPosAttr,
         glowNormAttr,
         glowRadius: routed.relationKind === "cross-tier" ? 2.4 : 1.75,
+        labelSprite: null,
+        labelMaterial: null,
+        labelAspect: 1,
+        midpoint: { x: 0, y: 0, z: 0 },
       };
       entry.line.userData = {
         hitKind: "edge",
@@ -1568,6 +1804,198 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.contentGroup.add(entry.line);
       this.contentGroup.add(entry.glowMesh);
       this.edgeEntries.push(entry);
+    }
+
+    if (this.theme.showNodeLabels ?? true) {
+      this.ensureNodeLabelSprites();
+    }
+    if (this.theme.showEdgeLabels ?? true) {
+      this.ensureEdgeLabelSprites();
+    }
+  }
+
+  private getOrCreateEntityLabelTexture(
+    text: string,
+    accentHex: string,
+    mode: RendererThemeTokens["mode"],
+    variant: "node" | "edge",
+  ): EntityLabelTextureResult | null {
+    const cacheKey = `${variant}\0${mode}\0${accentHex}\0${text}`;
+    const cached = this.labelTextureCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const created = createEntityLabelTexture(text, accentHex, mode, variant);
+    if (!created) {
+      return null;
+    }
+    this.trackTexture(created.texture);
+    this.labelTextureCache.set(cacheKey, created);
+    return created;
+  }
+
+  private getNodeLabelText(node: OntologyNode): string {
+    return node.label.trim() || node.id;
+  }
+
+  private getEdgeLabelText(edge: OntologyEdge): string {
+    return edge.label?.trim() || edge.predicate.trim() || edge.id;
+  }
+
+  private ensureNodeLabelSprites(): void {
+    if (!(this.theme.showNodeLabels ?? true) || this.isDisposed) {
+      return;
+    }
+    let count = 0;
+    for (const entry of this.nodeEntryMap.values()) {
+      if (entry.labelSprite) {
+        count += 1;
+      }
+    }
+    for (const entry of this.nodeEntryMap.values()) {
+      if (entry.labelSprite) {
+        continue;
+      }
+      if (count >= MAX_NODE_LABELS) {
+        break;
+      }
+      const labelText = this.getNodeLabelText(entry.node);
+      const accentHex = this.theme.plateColors[entry.node.tier];
+      const labelRes = this.getOrCreateEntityLabelTexture(
+        labelText,
+        accentHex,
+        this.theme.mode,
+        "node",
+      );
+      if (!labelRes) {
+        break;
+      }
+      const material = this.trackMaterial(
+        new THREE.SpriteMaterial({
+          map: labelRes.texture,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      const sprite = new THREE.Sprite(material);
+      sprite.renderOrder = 10;
+      sprite.scale.set(NODE_LABEL_HEIGHT * labelRes.aspect, NODE_LABEL_HEIGHT, 1);
+      sprite.position.set(
+        entry.currentPos.x,
+        entry.currentPos.y + entry.radius + NODE_LABEL_OFFSET_Y,
+        entry.currentPos.z,
+      );
+      sprite.raycast = () => {};
+      sprite.userData = { hitKind: "nodeLabel", nodeId: entry.node.id };
+      this.contentGroup.add(sprite);
+
+      entry.labelSprite = sprite;
+      entry.labelMaterial = material;
+      entry.labelAspect = labelRes.aspect;
+      count += 1;
+    }
+  }
+
+  private ensureEdgeLabelSprites(): void {
+    if (!(this.theme.showEdgeLabels ?? true) || this.isDisposed) {
+      return;
+    }
+    let count = 0;
+    for (const edgeEntry of this.edgeEntries) {
+      if (edgeEntry.labelSprite) {
+        count += 1;
+      }
+    }
+    for (const edgeEntry of this.edgeEntries) {
+      if (edgeEntry.labelSprite) {
+        continue;
+      }
+      if (count >= MAX_EDGE_LABELS) {
+        break;
+      }
+      const labelText = this.getEdgeLabelText(edgeEntry.edge);
+      const accentHex = getEdgeColorHex(this.theme, edgeEntry.routed.relationKind);
+      const labelRes = this.getOrCreateEntityLabelTexture(
+        labelText,
+        accentHex,
+        this.theme.mode,
+        "edge",
+      );
+      if (!labelRes) {
+        break;
+      }
+      const material = this.trackMaterial(
+        new THREE.SpriteMaterial({
+          map: labelRes.texture,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      const sprite = new THREE.Sprite(material);
+      sprite.renderOrder = 9;
+      sprite.scale.set(EDGE_LABEL_HEIGHT * labelRes.aspect, EDGE_LABEL_HEIGHT, 1);
+      sprite.position.set(
+        edgeEntry.midpoint.x,
+        edgeEntry.midpoint.y + EDGE_LABEL_OFFSET_Y,
+        edgeEntry.midpoint.z,
+      );
+      sprite.raycast = () => {};
+      sprite.userData = { hitKind: "edgeLabel", edgeId: edgeEntry.edge.id };
+      this.contentGroup.add(sprite);
+
+      edgeEntry.labelSprite = sprite;
+      edgeEntry.labelMaterial = material;
+      edgeEntry.labelAspect = labelRes.aspect;
+      count += 1;
+    }
+  }
+
+  private refreshEntityLabelTextures(): void {
+    const oldTextures = Array.from(this.labelTextureCache.values(), (entry) => entry.texture);
+    this.labelTextureCache.clear();
+
+    for (const entry of this.nodeEntryMap.values()) {
+      if (!entry.labelSprite || !entry.labelMaterial) {
+        continue;
+      }
+      const next = this.getOrCreateEntityLabelTexture(
+        this.getNodeLabelText(entry.node),
+        this.theme.plateColors[entry.node.tier],
+        this.theme.mode,
+        "node",
+      );
+      if (next) {
+        entry.labelMaterial.map = next.texture;
+        entry.labelMaterial.needsUpdate = true;
+        entry.labelAspect = next.aspect;
+      }
+    }
+
+    for (const edgeEntry of this.edgeEntries) {
+      if (!edgeEntry.labelSprite || !edgeEntry.labelMaterial) {
+        continue;
+      }
+      const next = this.getOrCreateEntityLabelTexture(
+        this.getEdgeLabelText(edgeEntry.edge),
+        getEdgeColorHex(this.theme, edgeEntry.routed.relationKind),
+        this.theme.mode,
+        "edge",
+      );
+      if (next) {
+        edgeEntry.labelMaterial.map = next.texture;
+        edgeEntry.labelMaterial.needsUpdate = true;
+        edgeEntry.labelAspect = next.aspect;
+        edgeEntry.labelSprite.scale.set(
+          EDGE_LABEL_HEIGHT * next.aspect,
+          EDGE_LABEL_HEIGHT,
+          1,
+        );
+      }
+    }
+
+    for (const oldTex of oldTextures) {
+      oldTex.dispose();
+      this.trackedTextures.delete(oldTex);
     }
   }
 
@@ -1686,8 +2114,10 @@ export class OntologySceneRenderer implements RendererAdapter {
     elevations: Readonly<Record<OntologyTier, number>>,
   ): void {
     const [c0, c1, c2, c3] = entry.routed.controlPoints;
-    const srcY = elevations[entry.sourceTier];
-    const dstY = elevations[entry.targetTier];
+    const srcDeltaY = elevations[entry.sourceTier] - basePlates[entry.sourceTier].y;
+    const dstDeltaY = elevations[entry.targetTier] - basePlates[entry.targetTier].y;
+    const srcY = c0.y + srcDeltaY;
+    const dstY = c3.y + dstDeltaY;
 
     if (entry.routed.relationKind === "cross-tier") {
       const dy = dstY - srcY;
@@ -1696,20 +2126,33 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.curveV2.set(c2.x, dstY - dy * 0.45, c2.z);
       this.curveV3.set(c3.x, dstY, c3.z);
     } else {
-      const deltaY = srcY - basePlates[entry.sourceTier].y;
-      this.curveV0.set(c0.x, c0.y + deltaY, c0.z);
-      this.curveV1.set(c1.x, c1.y + deltaY, c1.z);
-      this.curveV2.set(c2.x, c2.y + deltaY, c2.z);
-      this.curveV3.set(c3.x, c3.y + deltaY, c3.z);
+      this.curveV0.set(c0.x, c0.y + srcDeltaY, c0.z);
+      this.curveV1.set(c1.x, c1.y + srcDeltaY, c1.z);
+      this.curveV2.set(c2.x, c2.y + srcDeltaY, c2.z);
+      this.curveV3.set(c3.x, c3.y + srcDeltaY, c3.z);
     }
 
     const vertexCount = EDGE_SEGMENTS + 1;
+    const midpointIndex = Math.floor(EDGE_SEGMENTS / 2);
     for (let i = 0; i < vertexCount; i += 1) {
       this.bezierCurve.getPoint(i / EDGE_SEGMENTS, this.sampledPt);
       const offset = i * 3;
       entry.positions[offset] = this.sampledPt.x;
       entry.positions[offset + 1] = this.sampledPt.y;
       entry.positions[offset + 2] = this.sampledPt.z;
+      if (i === midpointIndex) {
+        entry.midpoint.x = this.sampledPt.x;
+        entry.midpoint.y = this.sampledPt.y;
+        entry.midpoint.z = this.sampledPt.z;
+      }
+    }
+
+    if (entry.labelSprite) {
+      entry.labelSprite.position.set(
+        entry.midpoint.x,
+        entry.midpoint.y + EDGE_LABEL_OFFSET_Y,
+        entry.midpoint.z,
+      );
     }
 
     entry.posAttr.needsUpdate = true;
@@ -1800,7 +2243,7 @@ export class OntologySceneRenderer implements RendererAdapter {
     }
 
     for (const [tier, plate] of this.plateEntries.entries()) {
-      plate.mesh.position.y = this.currentElevations[tier] - PLATE_OFFSET_Y;
+      plate.mesh.position.y = this.currentElevations[tier] - plate.baseOffsetY;
     }
 
     for (const sg of this.subgraphEntries) {
@@ -1813,6 +2256,10 @@ export class OntologySceneRenderer implements RendererAdapter {
       const basePlateY = this.currentLayout.plates[entry.node.tier].y;
       const deltaY = this.currentElevations[entry.node.tier] - basePlateY;
       entry.currentPos.y = entry.basePos.y + deltaY;
+      if (entry.labelSprite) {
+        entry.labelSprite.position.y =
+          entry.currentPos.y + entry.radius + NODE_LABEL_OFFSET_Y;
+      }
     }
 
     for (const edgeEntry of this.edgeEntries) {
@@ -1823,12 +2270,15 @@ export class OntologySceneRenderer implements RendererAdapter {
   }
 
   private applySelectionStyles(): void {
+    const showPlanes = Boolean(this.theme.showPlanes ?? true);
     for (const [tier, plate] of this.plateEntries.entries()) {
-      plate.mesh.visible = this.selection.visibleTiers[tier];
+      plate.mesh.visible = showPlanes && this.selection.visibleTiers[tier];
     }
 
+    const showGroupings = Boolean(this.theme.showGroupings ?? true);
     for (const sg of this.subgraphEntries) {
       sg.mesh.visible =
+        showGroupings &&
         this.selection.visibleTiers[sg.geometry.tier] &&
         this.isGraphVisible(sg.geometry.graphId);
     }
@@ -1872,6 +2322,9 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.bgColor.set(this.theme.backgroundColor);
     this.highlightColor.set(this.theme.highlightColor);
 
+    const showNodeLabels = Boolean(this.theme.showNodeLabels ?? true);
+    const showEdgeLabels = Boolean(this.theme.showEdgeLabels ?? true);
+
     for (const entry of this.nodeEntryMap.values()) {
       const visible = this.isNodeVisible(entry.node);
       if (!visible) {
@@ -1879,6 +2332,9 @@ export class OntologySceneRenderer implements RendererAdapter {
         this.tempScale.set(0, 0, 0);
         this.tempMatrix.compose(this.tempPos, this.tempQuat, this.tempScale);
         entry.mesh.setMatrixAt(entry.instanceId, this.tempMatrix);
+        if (entry.labelSprite) {
+          entry.labelSprite.visible = false;
+        }
         continue;
       }
 
@@ -1899,6 +2355,30 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.tempScale.set(scaleFactor, scaleFactor, scaleFactor);
       this.tempMatrix.compose(this.tempPos, this.tempQuat, this.tempScale);
       entry.mesh.setMatrixAt(entry.instanceId, this.tempMatrix);
+
+      if (entry.labelSprite && entry.labelMaterial) {
+        entry.labelSprite.visible = showNodeLabels;
+        if (showNodeLabels) {
+          entry.labelSprite.position.set(
+            entry.currentPos.x,
+            entry.currentPos.y + scaleFactor + NODE_LABEL_OFFSET_Y,
+            entry.currentPos.z,
+          );
+          const boost = isSelected ? 1.18 : isHovered ? 1.1 : 1.0;
+          const labelHeight = NODE_LABEL_HEIGHT * boost;
+          entry.labelSprite.scale.set(
+            labelHeight * entry.labelAspect,
+            labelHeight,
+            1,
+          );
+          entry.labelMaterial.opacity =
+            isSelected || isHovered || isRelated
+              ? 1.0
+              : hasActiveSelection
+                ? 0.26
+                : 0.94;
+        }
+      }
 
       this.baseColor.set(this.theme.plateColors[entry.node.tier]);
       if (isSelected) {
@@ -1932,6 +2412,17 @@ export class OntologySceneRenderer implements RendererAdapter {
           Boolean(dstEntry && this.isNodeVisible(dstEntry.node));
         edgeEntry.line.visible = visible;
         edgeEntry.glowMesh.visible = visible && glowEnabled;
+
+        if (edgeEntry.labelSprite && edgeEntry.labelMaterial) {
+          edgeEntry.labelSprite.visible = showEdgeLabels && visible;
+          if (visible && showEdgeLabels) {
+            edgeEntry.labelMaterial.opacity = !hasActiveSelection
+              ? 0.84
+              : highlightedEdges.has(edgeEntry.routed.id)
+                ? 1.0
+                : 0.18;
+          }
+        }
 
         if (!visible) {
           continue;

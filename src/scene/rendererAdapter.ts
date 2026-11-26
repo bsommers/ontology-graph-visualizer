@@ -18,6 +18,10 @@ export interface RendererThemeTokens {
   readonly backgroundColor: string;
   readonly backdropMode?: BackdropMode;
   readonly neonGlow?: boolean;
+  readonly showNodeLabels?: boolean;
+  readonly showEdgeLabels?: boolean;
+  readonly showPlanes?: boolean;
+  readonly showGroupings?: boolean;
   readonly plateColors: Readonly<Record<OntologyTier, string>>;
   readonly edgeColors: {
     readonly intraGraph: string;

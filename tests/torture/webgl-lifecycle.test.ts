@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { buildHospitalitySampleDocument } from "../../src/ingest/hospitalitySample";
-import { computePlateElevations } from "../../src/layout/plateTreeLayout";
+import { computePlateElevations, computeSceneLayout } from "../../src/layout/plateTreeLayout";
 import type { OntologySceneDocument, OntologyTier } from "../../src/model/ontologyGraph";
 import { CLICK_DRAG_THRESHOLD_PX, type SelectionState } from "../../src/scene/cameraContract";
 import type { RendererCallbacks, RendererThemeTokens } from "../../src/scene/rendererAdapter";
@@ -590,6 +590,467 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
       edgeColors: { intraGraph: "#64748b", interGraph: "#38bdf8", crossTier: "#c084fc" },
       highlightColor: "#facc15",
     });
+
+    renderer.dispose();
+    expect(renderer.getMetrics().activeGeometries).toBe(0);
+    expect(renderer.getMetrics().activeMaterials).toBe(0);
+  });
+
+  it("creates, toggles, themes, flips, and disposes 3D node and edge label sprites cleanly", () => {
+    const originalDocument = globalThis.document;
+    const mockCtx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      textBaseline: "alphabetic",
+      clearRect() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
+      closePath() {},
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      fillText() {},
+      measureText(text: string) {
+        return { width: text.length * 10 };
+      },
+    };
+    const mockDocument = {
+      createElement(tagName: string) {
+        if (tagName === "canvas") {
+          return {
+            width: 0,
+            height: 0,
+            getContext(kind: string) {
+              return kind === "2d" ? mockCtx : null;
+            },
+          };
+        }
+        return {};
+      },
+    };
+
+    Object.defineProperty(globalThis, "document", {
+      value: mockDocument,
+      configurable: true,
+      writable: true,
+    });
+
+    const collectLabels = (scene: THREE.Scene) => {
+      const nodeLabels: THREE.Sprite[] = [];
+      const edgeLabels: THREE.Sprite[] = [];
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Sprite) {
+          if (obj.userData.hitKind === "nodeLabel") {
+            nodeLabels.push(obj);
+          } else if (obj.userData.hitKind === "edgeLabel") {
+            edgeLabels.push(obj);
+          }
+        }
+      });
+      return { nodeLabels, edgeLabels };
+    };
+
+    try {
+      const harness = createMockBackendHarness();
+      const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+      expect(
+        renderer.mount({
+          container: createMockContainer(),
+          theme: DEFAULT_DARK_RENDERER_THEME,
+        }),
+      ).toBe(true);
+
+      const doc = buildHospitalitySampleDocument();
+      renderer.setDocument(doc);
+      const scene = harness.getLastScene();
+      expect(scene).not.toBeNull();
+      if (!scene) {
+        return;
+      }
+
+      const { nodeLabels, edgeLabels } = collectLabels(scene);
+      expect(nodeLabels).toHaveLength(doc.nodes.length);
+      expect(edgeLabels).toHaveLength(doc.edges.length);
+
+      const dummyRaycaster = new THREE.Raycaster();
+      for (const sprite of [...nodeLabels, ...edgeLabels]) {
+        expect(sprite.visible).toBe(true);
+        expect(Number.isFinite(sprite.position.x)).toBe(true);
+        expect(Number.isFinite(sprite.position.y)).toBe(true);
+        expect(Number.isFinite(sprite.position.z)).toBe(true);
+        const hits: THREE.Intersection[] = [];
+        sprite.raycast(dummyRaycaster, hits);
+        expect(hits).toHaveLength(0);
+      }
+
+      // Toggle showNodeLabels / showEdgeLabels off and back on
+      renderer.setTheme({
+        ...DEFAULT_DARK_RENDERER_THEME,
+        showNodeLabels: false,
+        showEdgeLabels: true,
+      });
+      expect(nodeLabels.every((sprite) => !sprite.visible)).toBe(true);
+      expect(edgeLabels.every((sprite) => sprite.visible)).toBe(true);
+
+      renderer.setTheme({
+        ...DEFAULT_DARK_RENDERER_THEME,
+        showNodeLabels: false,
+        showEdgeLabels: false,
+      });
+      expect(nodeLabels.every((sprite) => !sprite.visible)).toBe(true);
+      expect(edgeLabels.every((sprite) => !sprite.visible)).toBe(true);
+
+      renderer.setTheme({
+        ...DEFAULT_DARK_RENDERER_THEME,
+        showNodeLabels: true,
+        showEdgeLabels: true,
+      });
+      expect(nodeLabels.every((sprite) => sprite.visible)).toBe(true);
+      expect(edgeLabels.every((sprite) => sprite.visible)).toBe(true);
+
+      // Theme switching (dark -> light -> neon) updates textures with zero material leaks
+      const materialsBeforeThemeSwitch = renderer.getMetrics().activeMaterials;
+      const darkNodeMap = (nodeLabels[0].material as THREE.SpriteMaterial).map;
+      const darkEdgeMap = (edgeLabels[0].material as THREE.SpriteMaterial).map;
+
+      renderer.setTheme(createRendererThemeTokens("light"));
+      expect(renderer.getMetrics().activeMaterials).toBe(materialsBeforeThemeSwitch);
+      const lightNodeMap = (nodeLabels[0].material as THREE.SpriteMaterial).map;
+      const lightEdgeMap = (edgeLabels[0].material as THREE.SpriteMaterial).map;
+      expect(lightNodeMap).not.toBe(darkNodeMap);
+      expect(lightEdgeMap).not.toBe(darkEdgeMap);
+
+      renderer.setTheme(createRendererThemeTokens("neon"));
+      expect(renderer.getMetrics().activeMaterials).toBe(materialsBeforeThemeSwitch);
+      const neonNodeMap = (nodeLabels[0].material as THREE.SpriteMaterial).map;
+      const neonEdgeMap = (edgeLabels[0].material as THREE.SpriteMaterial).map;
+      expect(neonNodeMap).not.toBe(lightNodeMap);
+      expect(neonEdgeMap).not.toBe(lightEdgeMap);
+
+      // Orientation flip updates node and edge label Y positions (all finite)
+      const initialNodeYs = nodeLabels.map((sprite) => sprite.position.y);
+      const initialEdgeYs = edgeLabels.map((sprite) => sprite.position.y);
+      renderer.setOrientation("tier4-crown", true);
+      assertAllSceneValuesFinite(scene);
+
+      const flippedNodeYs = nodeLabels.map((sprite) => sprite.position.y);
+      const flippedEdgeYs = edgeLabels.map((sprite) => sprite.position.y);
+      expect(flippedNodeYs.some((y, idx) => y !== initialNodeYs[idx])).toBe(true);
+      expect(flippedEdgeYs.some((y, idx) => y !== initialEdgeYs[idx])).toBe(true);
+
+      // 20x reloads maintain constant geometries/materials and dispose() frees everything
+      const baseline = renderer.getMetrics();
+      for (let i = 0; i < 20; i += 1) {
+        renderer.setDocument(buildHospitalitySampleDocument());
+        const current = renderer.getMetrics();
+        expect(current.activeGeometries).toBe(baseline.activeGeometries);
+        expect(current.activeMaterials).toBe(baseline.activeMaterials);
+      }
+
+      renderer.dispose();
+      expect(renderer.getMetrics()).toEqual({
+        activeGeometries: 0,
+        activeMaterials: 0,
+        nodeCount: 0,
+        edgeCount: 0,
+        isDisposed: true,
+        isContextLost: false,
+      });
+
+      // Lazy creation when initially disabled (false -> true)
+      const lazyHarness = createMockBackendHarness();
+      const lazyRenderer = new OntologySceneRenderer({
+        backendFactory: lazyHarness.factory,
+      });
+      expect(
+        lazyRenderer.mount({
+          container: createMockContainer(),
+          theme: {
+            ...DEFAULT_DARK_RENDERER_THEME,
+            showNodeLabels: false,
+            showEdgeLabels: false,
+          },
+        }),
+      ).toBe(true);
+      lazyRenderer.setDocument(doc);
+      const lazyScene = lazyHarness.getLastScene();
+      expect(lazyScene).not.toBeNull();
+      if (lazyScene) {
+        const beforeEnable = collectLabels(lazyScene);
+        expect(beforeEnable.nodeLabels).toHaveLength(0);
+        expect(beforeEnable.edgeLabels).toHaveLength(0);
+
+        lazyRenderer.setTheme({
+          ...DEFAULT_DARK_RENDERER_THEME,
+          showNodeLabels: true,
+          showEdgeLabels: true,
+        });
+        const afterEnable = collectLabels(lazyScene);
+        expect(afterEnable.nodeLabels).toHaveLength(doc.nodes.length);
+        expect(afterEnable.edgeLabels).toHaveLength(doc.edges.length);
+        expect(afterEnable.nodeLabels.every((sprite) => sprite.visible)).toBe(true);
+        expect(afterEnable.edgeLabels.every((sprite) => sprite.visible)).toBe(true);
+      }
+      lazyRenderer.dispose();
+      expect(lazyRenderer.getMetrics().activeGeometries).toBe(0);
+      expect(lazyRenderer.getMetrics().activeMaterials).toBe(0);
+    } finally {
+      if (originalDocument === undefined) {
+        Reflect.deleteProperty(globalThis, "document");
+      } else {
+        Object.defineProperty(globalThis, "document", {
+          value: originalDocument,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
+  });
+
+  it("toggles showPlanes and showGroupings visibility and prevents picking hidden plates", () => {
+    const harness = createMockBackendHarness();
+    const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+    expect(
+      renderer.mount({
+        container: createMockContainer(),
+        theme: DEFAULT_DARK_RENDERER_THEME,
+      }),
+    ).toBe(true);
+
+    const doc = buildHospitalitySampleDocument();
+    renderer.setDocument(doc);
+    const scene = harness.getLastScene();
+    expect(scene).not.toBeNull();
+    if (!scene) {
+      return;
+    }
+
+    const plateMeshes: THREE.Mesh[] = [];
+    const subgraphMeshes: THREE.Mesh[] = [];
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.userData.hitKind === "plate") {
+          plateMeshes.push(obj);
+        } else if (obj.userData.hitKind === "subgraph") {
+          subgraphMeshes.push(obj);
+        }
+      }
+    });
+    expect(plateMeshes).toHaveLength(4);
+    expect(subgraphMeshes.length).toBeGreaterThan(0);
+    expect(plateMeshes.every((mesh) => mesh.visible)).toBe(true);
+    expect(subgraphMeshes.every((mesh) => mesh.visible)).toBe(true);
+
+    // Hide nodes/other tiers so center ray aims cleanly at Tier 1 plate
+    const tier1Plate = plateMeshes.find((mesh) => mesh.userData.tier === 1);
+    expect(tier1Plate).toBeDefined();
+    renderer.setSelection({
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      visibleTiers: { 1: true, 2: false, 3: false, 4: false },
+      visibleGraphIds: [],
+      orientation: "tier4-roots",
+    });
+    renderer.getCameraController().focusNode(
+      { x: 0, y: tier1Plate?.position.y ?? 0, z: 0 },
+      120,
+    );
+    expect(renderer.pickAtScreenPoint(400, 300)).toMatchObject({
+      kind: "plate",
+      tier: 1,
+    });
+
+    // showPlanes: false hides plate meshes and prevents plate hits
+    renderer.setTheme({
+      ...DEFAULT_DARK_RENDERER_THEME,
+      showPlanes: false,
+    });
+    expect(plateMeshes.every((mesh) => !mesh.visible)).toBe(true);
+    expect(renderer.pickAtScreenPoint(400, 300)).toEqual({ kind: "none" });
+
+    // Restore all tiers & graphs while keeping showPlanes: false, then toggle showGroupings: false
+    renderer.setSelection({
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      visibleTiers: { 1: true, 2: true, 3: true, 4: true },
+      visibleGraphIds: "all",
+      orientation: "tier4-roots",
+    });
+    expect(plateMeshes.every((mesh) => !mesh.visible)).toBe(true);
+    expect(subgraphMeshes.every((mesh) => mesh.visible)).toBe(true);
+
+    renderer.setTheme({
+      ...DEFAULT_DARK_RENDERER_THEME,
+      showPlanes: false,
+      showGroupings: false,
+    });
+    expect(plateMeshes.every((mesh) => !mesh.visible)).toBe(true);
+    expect(subgraphMeshes.every((mesh) => !mesh.visible)).toBe(true);
+
+    // Omitting showPlanes/showGroupings preserves existing false flags
+    const { showPlanes: _sp, showGroupings: _sg, ...themeWithoutPlaneFlags } =
+      DEFAULT_DARK_RENDERER_THEME;
+    void _sp;
+    void _sg;
+    renderer.setTheme(themeWithoutPlaneFlags);
+    expect(plateMeshes.every((mesh) => !mesh.visible)).toBe(true);
+    expect(subgraphMeshes.every((mesh) => !mesh.visible)).toBe(true);
+
+    // Toggle both back on
+    renderer.setTheme({
+      ...DEFAULT_DARK_RENDERER_THEME,
+      showPlanes: true,
+      showGroupings: true,
+    });
+    expect(plateMeshes.every((mesh) => mesh.visible)).toBe(true);
+    expect(subgraphMeshes.every((mesh) => mesh.visible)).toBe(true);
+
+    renderer.setSelection({
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      visibleTiers: { 1: true, 2: false, 3: false, 4: false },
+      visibleGraphIds: [],
+      orientation: "tier4-roots",
+    });
+    expect(renderer.pickAtScreenPoint(400, 300)).toMatchObject({
+      kind: "plate",
+      tier: 1,
+    });
+
+    renderer.dispose();
+    expect(renderer.getMetrics().activeGeometries).toBe(0);
+    expect(renderer.getMetrics().activeMaterials).toBe(0);
+  });
+
+  it("keeps cross-tier edges attached to thick lenticular plates across flips and 20x reloads", () => {
+    const harness = createMockBackendHarness();
+    const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+    expect(renderer.mount({ container: createMockContainer() })).toBe(true);
+
+    const doc = buildHospitalitySampleDocument();
+    const lenticularForce = computeSceneLayout(doc, {
+      planeShape: "lenticular",
+      layoutMode: "force",
+      planeThickness: 18,
+      orientation: "tier4-roots",
+    });
+    const lenticularGravity = computeSceneLayout(doc, {
+      planeShape: "lenticular",
+      layoutMode: "gravity",
+      planeThickness: 18,
+      orientation: "tier4-roots",
+    });
+    const rectangularGrid = computeSceneLayout(doc, {
+      planeShape: "rectangular",
+      layoutMode: "grid",
+      planeThickness: 0,
+      orientation: "tier4-roots",
+    });
+
+    renderer.setDocument(doc, lenticularForce);
+    const scene = harness.getLastScene();
+    expect(scene).not.toBeNull();
+    if (!scene) {
+      return;
+    }
+    assertAllSceneValuesFinite(scene);
+
+    const plateMeshes: THREE.Mesh[] = [];
+    const subgraphMeshes: THREE.Mesh[] = [];
+    const crossTierLines: THREE.Line[] = [];
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.userData.hitKind === "plate") {
+          plateMeshes.push(obj);
+        } else if (obj.userData.hitKind === "subgraph") {
+          subgraphMeshes.push(obj);
+        }
+      } else if (
+        obj instanceof THREE.Line &&
+        obj.userData.hitKind === "edge" &&
+        obj.userData.relationKind === "cross-tier"
+      ) {
+        crossTierLines.push(obj);
+      }
+    });
+
+    expect(plateMeshes).toHaveLength(4);
+    expect(
+      plateMeshes.every(
+        (mesh) =>
+          mesh.geometry instanceof THREE.SphereGeometry &&
+          mesh.children.some((child) => child instanceof THREE.LineLoop),
+      ),
+    ).toBe(true);
+    expect(
+      subgraphMeshes.every(
+        (mesh) =>
+          mesh.geometry instanceof THREE.CylinderGeometry &&
+          mesh.children.some((child) => child instanceof THREE.LineLoop),
+      ),
+    ).toBe(true);
+    expect(crossTierLines.length).toBeGreaterThan(0);
+
+    const edgeById = new Map(doc.edges.map((edge) => [edge.id, edge]));
+    let sawNonZeroOffset = false;
+
+    const verifyCrossTierEndpoints = (elevations: Readonly<Record<OntologyTier, number>>) => {
+      for (const line of crossTierLines) {
+        const edgeId = line.userData.edgeId as string;
+        const edge = edgeById.get(edgeId);
+        expect(edge).toBeDefined();
+        if (!edge) {
+          continue;
+        }
+        const srcNode = lenticularForce.nodes[edge.source];
+        const dstNode = lenticularForce.nodes[edge.target];
+        const srcDeltaY = elevations[srcNode.tier] - lenticularForce.plates[srcNode.tier].y;
+        const dstDeltaY = elevations[dstNode.tier] - lenticularForce.plates[dstNode.tier].y;
+        if (Math.abs(srcNode.position.y - lenticularForce.plates[srcNode.tier].y) > 0.01) {
+          sawNonZeroOffset = true;
+        }
+
+        const posAttr = line.geometry.getAttribute("position") as THREE.BufferAttribute;
+        const lastIdx = posAttr.count - 1;
+        expect(posAttr.getX(0)).toBeCloseTo(srcNode.position.x, 4);
+        expect(posAttr.getY(0)).toBeCloseTo(srcNode.position.y + srcDeltaY, 4);
+        expect(posAttr.getZ(0)).toBeCloseTo(srcNode.position.z, 4);
+        expect(posAttr.getX(lastIdx)).toBeCloseTo(dstNode.position.x, 4);
+        expect(posAttr.getY(lastIdx)).toBeCloseTo(dstNode.position.y + dstDeltaY, 4);
+        expect(posAttr.getZ(lastIdx)).toBeCloseTo(dstNode.position.z, 4);
+      }
+    };
+
+    verifyCrossTierEndpoints(renderer.getPlateElevationsSnapshot());
+    expect(sawNonZeroOffset).toBe(true);
+
+    // Flip to tier4-crown and verify cross-tier endpoints stay attached to offset nodes
+    renderer.setOrientation("tier4-crown", true);
+    assertAllSceneValuesFinite(scene);
+    verifyCrossTierEndpoints(renderer.getPlateElevationsSnapshot());
+
+    // Gravity lenticular layout also renders with all finite values
+    renderer.setDocument(doc, lenticularGravity);
+    assertAllSceneValuesFinite(scene);
+
+    // 20x reloads switching between rectangular and lenticular keep stable geometry/material counts
+    renderer.setDocument(doc, rectangularGrid);
+    const rectBaseline = renderer.getMetrics();
+    renderer.setDocument(doc, lenticularForce);
+    const lentBaseline = renderer.getMetrics();
+
+    for (let i = 0; i < 20; i += 1) {
+      const useLenticular = i % 2 === 0;
+      renderer.setDocument(doc, useLenticular ? lenticularForce : rectangularGrid);
+      const current = renderer.getMetrics();
+      const expected = useLenticular ? lentBaseline : rectBaseline;
+      expect(current.activeGeometries).toBe(expected.activeGeometries);
+      expect(current.activeMaterials).toBe(expected.activeMaterials);
+    }
 
     renderer.dispose();
     expect(renderer.getMetrics().activeGeometries).toBe(0);

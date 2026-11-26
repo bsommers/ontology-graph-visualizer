@@ -83,12 +83,16 @@ export type {
 
 export {
   DEFAULT_LAYOUT_CONFIG,
+  computePlaneThicknessBounds,
   computePlateElevations,
   computeSceneLayout,
   interpolatePlateElevations,
 } from "./layout/plateTreeLayout";
 export type {
+  CloudLayoutMode,
   LayoutConfig,
+  PlaneShape,
+  PlaneThicknessBounds,
   PlateGeometry,
   PositionedNode,
   RoutedEdge,
