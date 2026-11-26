@@ -16,6 +16,8 @@ Interactive 3D visualizer for interconnected multi-graph knowledge architectures
 | [ADR 0001: Toolchain & Architecture](adr/0001-toolchain-and-architecture.md) | Architects | Technology choices, rejected alternatives, deferred dependencies (`reagraph`, TanStack), scope boundaries |
 | [Brand & Media Kit](MEDIA_KIT.md) | Maintainers, Designers | Deterministic SVG/PNG logos, subsystem icons, wallpapers, vinyl cut stickers, and social media cards |
 | [Checkpoint](CHECKPOINT.md) | Contributors | Latest phase summary, recent additions, verified test/build baseline, and next steps |
+| [research/editor-spike.md](research/editor-spike.md) | Contributors, architects | Interactive editor research spike: command model, undo/redo, 3D vs form editing, Turtle/JSON round-tripping, validation, phased plan |
+| [adr/0002-editor-architecture.md](adr/0002-editor-architecture.md) | Contributors, architects | Proposed ADR for pure command core, bounded history, hybrid editor UI, and canonical format strategy |
 
 ## Reference Ontology Specifications (Read-Only)
 
@@ -30,3 +32,4 @@ Interactive 3D visualizer for interconnected multi-graph knowledge architectures
 - **Swapping ontologies or building Tier 4 KGs?** See [Recipes 5 & 6](how-to.md#recipe-5-load-or-swap-tier-13-ontology-modules).
 - **Modifying core modules or graphics?** Review [System Architecture](architecture.md), [3D & Stack Subsystems](subsystems-3d-and-stack.md), and [Visual Diagrams](diagrams/README.md).
 - **Reviewing bounds and security guarantees?** See [Purpose & Threat Model](purpose.md#threat-model--security-controls).
+- **Reviewing the upcoming editor architecture & research spike?** See [research/editor-spike.md](research/editor-spike.md) and [adr/0002-editor-architecture.md](adr/0002-editor-architecture.md).
