@@ -94,17 +94,29 @@ export type ValidationErrorCode =
   | "DUPLICATE_NODE_ID"
   | "INVALID_TIER"
   | "UNKNOWN_GRAPH_ID"
+  | "NODE_GRAPH_TIER_MISMATCH"
   | "EMPTY_EDGE_ID"
   | "DUPLICATE_EDGE_ID"
   | "DANGLING_SOURCE"
   | "DANGLING_TARGET"
   | "NODE_LIMIT_EXCEEDED"
-  | "EDGE_LIMIT_EXCEEDED";
+  | "EDGE_LIMIT_EXCEEDED"
+  | "SELF_LOOP_EDGE"
+  | "DUPLICATE_TRIPLE_EDGE"
+  | "EMPTY_LABEL"
+  | "EMPTY_PREDICATE"
+  | "NODE_NOT_FOUND"
+  | "EDGE_NOT_FOUND"
+  | "GRAPH_NOT_FOUND"
+  | "MODULE_NOT_FOUND"
+  | "UPPER_TIER_LOCKED"
+  | "REFERENCED_ENTITY";
 
 export interface ValidationIssue {
   readonly code: ValidationErrorCode;
   readonly message: string;
   readonly entityId?: string;
+  readonly severity?: "error" | "warning";
 }
 
 export interface SceneValidationResult {
@@ -261,6 +273,7 @@ export function validateSceneDocument(
   }
 
   const graphIds = new Set<string>();
+  const graphTierById = new Map<string, OntologyTier>();
   for (const graph of doc.graphs) {
     if (graph.id.trim().length === 0) {
       issues.push({
@@ -278,6 +291,7 @@ export function validateSceneDocument(
       });
     } else {
       graphIds.add(graph.id);
+      graphTierById.set(graph.id, graph.tier);
     }
     if (!VALID_TIERS.has(graph.tier)) {
       issues.push({
@@ -320,6 +334,21 @@ export function validateSceneDocument(
         message: `Node "${node.id}" references unknown graphId "${node.graphId}".`,
         entityId: node.id,
       });
+    } else {
+      const graphTier = graphTierById.get(node.graphId);
+      if (
+        VALID_TIERS.has(node.tier) &&
+        graphTier !== undefined &&
+        VALID_TIERS.has(graphTier) &&
+        graphTier !== node.tier
+      ) {
+        issues.push({
+          code: "NODE_GRAPH_TIER_MISMATCH",
+          severity: "error",
+          message: `Node "${node.id}" tier ${String(node.tier)} does not match graph "${node.graphId}" tier ${String(graphTier)}.`,
+          entityId: node.id,
+        });
+      }
     }
   }
 
@@ -359,6 +388,38 @@ export function validateSceneDocument(
   }
 
   return { ok: issues.length === 0, issues };
+}
+
+/** Collects non-fatal editor warnings (self-loops, duplicate triples) for an OntologySceneDocument. */
+export function collectSceneWarnings(
+  doc: Pick<OntologySceneDocument, "edges">,
+): readonly ValidationIssue[] {
+  const warnings: ValidationIssue[] = [];
+  const seenTriples = new Set<string>();
+
+  for (const edge of doc.edges) {
+    if (edge.source === edge.target) {
+      warnings.push({
+        code: "SELF_LOOP_EDGE",
+        severity: "warning",
+        message: `Edge "${edge.id}" is a self-loop on "${edge.source}".`,
+        entityId: edge.id,
+      });
+    }
+    const tripleKey = `${edge.source}\0${edge.predicate}\0${edge.target}`;
+    if (seenTriples.has(tripleKey)) {
+      warnings.push({
+        code: "DUPLICATE_TRIPLE_EDGE",
+        severity: "warning",
+        message: `Edge "${edge.id}" duplicates triple (${edge.source}, ${edge.predicate}, ${edge.target}).`,
+        entityId: edge.id,
+      });
+    } else {
+      seenTriples.add(tripleKey);
+    }
+  }
+
+  return warnings;
 }
 
 /** Classifies an edge by tier and subgraph membership, or returns null if an endpoint is missing. */

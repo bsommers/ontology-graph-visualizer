@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyEdge,
+  collectSceneWarnings,
   getNodeDetail,
   isCrossTierEdge,
   validateGraphModel,
@@ -368,5 +369,79 @@ describe("ontology scene document (TC-06, TC-09)", () => {
         expect.objectContaining({ code: "DANGLING_TARGET", entityId: "e1" }),
       ]),
     );
+  });
+
+  it("rejects NODE_GRAPH_TIER_MISMATCH and collects self-loop/duplicate-triple warnings", () => {
+    const mismatchDoc: OntologySceneDocument = {
+      schemaVersion: "1.0.0",
+      id: "mismatch-doc",
+      title: "Mismatch Doc",
+      graphs: [{ id: "g4", label: "Tier 4 Graph", tier: 4 }],
+      nodes: [
+        {
+          id: "n-bad",
+          label: "Bad Tier Node",
+          tier: 1,
+          graphId: "g4",
+          kind: "class",
+          properties: {},
+        },
+        {
+          id: "n-ok",
+          label: "OK Node",
+          tier: 4,
+          graphId: "g4",
+          kind: "instance",
+          properties: {},
+        },
+      ],
+      edges: [
+        {
+          id: "e-self",
+          source: "n-ok",
+          target: "n-ok",
+          predicate: "ex:self",
+          directed: true,
+        },
+        {
+          id: "e-dup-1",
+          source: "n-bad",
+          target: "n-ok",
+          predicate: "ex:rel",
+          directed: true,
+        },
+        {
+          id: "e-dup-2",
+          source: "n-bad",
+          target: "n-ok",
+          predicate: "ex:rel",
+          directed: true,
+        },
+      ],
+    };
+
+    const validation = validateSceneDocument(mismatchDoc);
+    expect(validation.ok).toBe(false);
+    expect(validation.issues).toEqual([
+      expect.objectContaining({
+        code: "NODE_GRAPH_TIER_MISMATCH",
+        severity: "error",
+        entityId: "n-bad",
+      }),
+    ]);
+
+    const warnings = collectSceneWarnings(mismatchDoc);
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        code: "SELF_LOOP_EDGE",
+        severity: "warning",
+        entityId: "e-self",
+      }),
+      expect.objectContaining({
+        code: "DUPLICATE_TRIPLE_EDGE",
+        severity: "warning",
+        entityId: "e-dup-2",
+      }),
+    ]);
   });
 });

@@ -12,6 +12,7 @@ export interface NodeInspectorPanelProps {
   readonly document: OntologySceneDocument;
   readonly selectedNodeId: string | null;
   readonly onSelectNode: (nodeId: string | null) => void;
+  readonly onEditNode?: (nodeId: string) => void;
 }
 
 const RELATION_GROUPS: readonly {
@@ -152,6 +153,7 @@ export function NodeInspectorPanel({
   document,
   selectedNodeId,
   onSelectNode,
+  onEditNode,
 }: NodeInspectorPanelProps) {
   const theme = useTheme();
   const detail = selectedNodeId
@@ -227,22 +229,42 @@ export function NodeInspectorPanel({
                   {graph?.label ?? node.graphId}
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Close inspector"
-                onClick={() => onSelectNode(null)}
-                style={{
-                  padding: "4px 8px",
-                  fontSize: "12px",
-                  border: `1px solid ${theme.surface.border}`,
-                  borderRadius: "4px",
-                  background: theme.surface.surface,
-                  color: theme.text.primary,
-                  cursor: "pointer",
-                }}
-              >
-                Close
-              </button>
+              <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
+                {onEditNode && (
+                  <button
+                    type="button"
+                    data-testid="inspector-edit-node"
+                    onClick={() => onEditNode(node.id)}
+                    style={{
+                      padding: "4px 8px",
+                      fontSize: "12px",
+                      border: `1px solid ${theme.surface.border}`,
+                      borderRadius: "4px",
+                      background: theme.surface.surface,
+                      color: theme.text.primary,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close inspector"
+                  onClick={() => onSelectNode(null)}
+                  style={{
+                    padding: "4px 8px",
+                    fontSize: "12px",
+                    border: `1px solid ${theme.surface.border}`,
+                    borderRadius: "4px",
+                    background: theme.surface.surface,
+                    color: theme.text.primary,
+                    cursor: "pointer",
+                  }}
+                >
+                  Close
+                </button>
+              </div>
             </div>
 
             {node.description && (

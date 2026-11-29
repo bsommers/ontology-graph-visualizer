@@ -1,49 +1,49 @@
 ---
-status: IN PROGRESS — Selective Tier Toggles, Plane/Grouping Visibility, Cloud Shapes & Bounded Thickness implemented; Editor Spike awaiting sign-off
+status: IN PROGRESS — Phase 1 Editor (ADR 0002 Accepted, Commands, History, EditorPanel & Click-to-Link) complete; Phase 2 (Turtle/JSON hardening & Source Editor) next
 next: `bash scripts/verify.sh --quick`
 ---
 
-# Checkpoint — Ontology Graph Visualizer — 2026-11-25
+# Checkpoint — Ontology Graph Visualizer — 2026-11-28
 
-**Status:** IN PROGRESS — Selective Tier Toggles, Plane/Grouping Visibility, Cloud Shapes & Bounded Thickness implemented; Editor Spike awaiting sign-off  
-**Branch / Sync:** `main` (synced with `origin/main` at `https://github.com/bsommers/ontology-graph-visualizer.git`, private repo)
+**Status:** IN PROGRESS — Phase 1 Editor complete (`PASS 20/20`, clean build); Phase 2 (Turtle/JSON round-trip hardening & inline Source Editor) next  
+**Branch / Sync:** `main` (uncommitted Phase 1 changes ready for review/commit on top of `de93eaa`)
 
 ## Done (with evidence)
-- Root MVP (`2a56d39`) + feature/assets/docs commit (`b0bbc3e`, 87 files changed, +8637/-184) pushed to `origin/main`.
-- Exact 4-tier display labels (`"Tier 1 - BFO Ontology"`, `"Tier 2 - Middle Tier"`, `"Tier 3 - Domain Ontologies"`, `"Tier 4 - Graphs, KGs, schemas, etc"`), gimbal-lock-free 360° quaternion orbit + `Crown-Up` flip (`5`), pure `#000000` pinpoint-star outer space & wispy-cloud blue sky backdrops, neon filament glow shader, modular 4-tier stack composer + arbitrary module loader + Load/Save/Dump + `EditorStubPanel.tsx`.
-- 46 validated brand/icon/wallpaper/vinyl-sticker/media-kit SVG+PNG assets via `scripts/render-brand-kit.py` (`Generated and validated 46 brand assets.`, `XML_OK: 27 files`).
-- Comprehensive user & system docs (`docs/README.md`, `docs/purpose.md`, `docs/architecture.md`, `docs/running.md`, `docs/how-to.md`, `docs/subsystems-3d-and-stack.md`) and multi-format diagrams (`docs/diagrams/`).
-- **Editor Research Spike & ADR 0002 completed (awaiting sign-off):**
-  - `docs/research/editor-spike.md` + `docs/adr/0002-editor-architecture.md` (`Proposed`) + `docs/README.md` index links.
-- **Toggleable 3D Node Labels & Edge Labels implemented:**
-  - `src/scene/rendererAdapter.ts`, `src/ui/useVisualizerStore.ts`, `src/ui/VisualizerShell.tsx`, `src/scene/OntologySceneRenderer.ts` (`showNodeLabels` / `showEdgeLabels`, `N` / `L` keys, `Node Labels (N)` / `Edge Labels (L)` toolbar buttons, `createEntityLabelTexture` + `labelTextureCache`).
-- **Selective Tier Toggles, Plane/Grouping Visibility, Cloud Shapes & Auto-Bounded Thickness implemented:**
-  - `src/layout/plateTreeLayout.ts` & `src/index.ts`: Added `PlaneShape` (`"rectangular" | "lenticular"`), `CloudLayoutMode` (`"grid" | "force" | "gravity"`), `PlaneThicknessBounds`, `computePlaneThicknessBounds(doc, plateSpacingY?)` (`max <= floor(plateSpacingY * 0.65)`), deterministic `"force"` and `"gravity"` cluster packing, `"lenticular"` elliptical envelope + `sqrt(1 - r^2)` vertical lens tapering, and `planeThickness` node Y-offsets.
-  - `src/scene/rendererAdapter.ts` & `src/ui/useVisualizerStore.ts`: Added `showPlanes` (`P`), `showGroupings` (`G`), `SHOW_ALL_TIERS` (`Shift+0` / `)`), `SET_PLANE_SHAPE`, `SET_LAYOUT_MODE`, and `SET_PLANE_THICKNESS`.
-  - `src/scene/OntologySceneRenderer.ts`: Added lenticular oblate-spheroid + elliptical ring plates, elliptical subgraph pads, `baseOffsetY` & thickness-aware `BoxGeometry`, `showPlanes`/`showGroupings` visibility & raycast plate guard, and fixed `sampleEdgeGeometry` cross-tier endpoints (`c0.y + srcDeltaY`, `c3.y + dstDeltaY`) so edges stay attached across flips.
-  - `src/ui/VisualizerShell.tsx`: Added `T1`–`T4` + `All`, `Planes (P)` + `Groupings (G)`, `Rect` + `Lenticular`, `Grid` + `Force` + `Gravity`, and `Thickness` bounded range slider (`data-testid="plane-thickness-slider"`).
-- **Full Verification:** `bash scripts/verify.sh` → `PASS 16/16 10s`; `pnpm run build` → clean (`dist/assets/index-BpXnRBMj.js` `1,000.09 kB`, built in `225ms`); live dev server `http://localhost:5173/` → `DEV_HTTP=200`.
+- **ADR 0002 & Research Spike Signed Off:**
+  - [docs/adr/0002-editor-architecture.md](docs/adr/0002-editor-architecture.md) updated to `Accepted` with all 6 signed-off product decisions recorded.
+  - [docs/research/editor-spike.md](docs/research/editor-spike.md) updated to `Signed Off (Accepted via ADR 0002)` with §8 items resolved.
+- **Model Validation Tightening & Editor Core (`src/model/`):**
+  - `src/model/ontologyGraph.ts`: Added `NODE_GRAPH_TIER_MISMATCH` error check in `validateSceneDocument`, extended `ValidationErrorCode`/`ValidationIssue` (`severity?: "error" | "warning"`), and added `collectSceneWarnings(doc)` (`SELF_LOOP_EDGE`, `DUPLICATE_TRIPLE_EDGE`) without breaking `validateSceneDocument` error contracts.
+  - `src/model/stackComposer.ts`: Added optional `issues?: readonly ValidationIssue[]` on failure in `StackMutationResult` and exported `slugifyId` / `makeUniqueId`.
+  - `src/model/editorCommands.ts`: Implemented pure transactional 4-tier CRUD (`createNode`, `updateNode` with tier/graph migration & edge reclassification, `deleteNode` cascade vs `reject-if-referenced`, `previewDeleteNodeImpact`, `createEdge`, `updateEdge`, `deleteEdge`, `setNodeProperty`/`removeNodeProperty`, `setNodeConstraints`, `setEdgeMetadata`/`removeEdgeMetadata`, `updateStackMeta`, `updateModuleMeta`, `createSubgraph`, `updateSubgraph`, `deleteSubgraph`, `previewDeleteSubgraphImpact`, `applyEditorOp`, `applyTransaction`) with `allowUpperTierMutations` guardrails and `ModelLimits` pre-checks.
+  - `src/model/editorHistory.ts`: Implemented bounded immutable `EditorHistoryState` (`maxDepth = 100`, `500 ms` `coalesceKey` coalescing, `breakHistoryCoalesce`, `undoHistory`, `redoHistory`, `canUndo`, `canRedo`).
+  - `src/index.ts`: Re-exported `collectSceneWarnings` plus all `editorCommands` and `editorHistory` contracts.
+- **Store, Keyboard & Editor UI (`src/ui/`):**
+  - `src/ui/useVisualizerStore.ts`: Added shared `history`, `editorMode` (`"select" | "pick-link-target"`), `linkOriginNodeId`, `linkPredicateDraft`, `unlockUpperTiers` (default `false`), `validationWarnings`, `APPLY_EDITOR_OP`/`APPLY_EDITOR_TRANSACTION`/`UNDO`/`REDO`/`VIEWPORT_CLICK_NODE`/`START_LINK_PICK`/`COMPLETE_LINK_PICK`/`CANCEL_LINK_PICK`, wired `StackManagerPanel` actions into shared Undo/Redo history, and added `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl+Y`, and pick-cancelling `Escape` bindings.
+  - `src/ui/EditorPanel.tsx` (replacing removed `src/ui/EditorStubPanel.tsx`): Built `Node / Edge` + `Axioms / SHACL` editor with `Undo`/`Redo`, `"Unlock Upper Tiers (T1–T2)"` toggle, inline delete-impact confirmation, property/constraint/edge-metadata CRUD, Click-to-Link trigger, and diagnostics list using React 19 state derivation (zero `set-state-in-effect` warnings).
+  - `src/ui/NodeInspectorPanel.tsx` & `src/ui/VisualizerShell.tsx`: Added `"Edit"` button in Inspector, toolbar `Undo`/`Redo` buttons, floating `link-pick-banner`, `isContentEditable` keyguard, and `VIEWPORT_CLICK_NODE` wiring.
+- **Verification (`bash scripts/verify.sh && pnpm run build`):**
+  - `bash scripts/verify.sh` → `PASS 20/20 13s` (new/updated suites: `unit:graph-model`, `unit:editor-commands`, `unit:editor-history`, `security:model-bounds`, `integration:inspector-ui`, `integration:editor-ui`, `perf:editor-budget`, `system:visualizer-e2e`).
+  - `pnpm run build` → clean (`dist/assets/index-DdrT4sJH.js` `1,048.42 kB`, built in `227ms`).
 
-## User Decisions & Constraints (verbatim intent)
-- Hospitality stack is default, while any BFO / Middle-Tier / Domain ontology and linked Knowledge Graphs can be loaded/swapped.
-- Backdrops: outer space = pure black with tiny distant pinpoint stars; blue sky = atmospheric blue with distant wispy white clouds.
-- Node labels (`N`) and edge labels (`L`) visible by default and toggleable.
-- Tier visibility (`T1`–`T4` + `All`, `Shift+1..4` / `Shift+0`), plane (`P`) and grouping (`G`) visibility, cloud shape (`Rect` / `Lenticular`), cluster layout (`Grid` / `Force` / `Gravity`), and auto-bounded plane thickness slider.
-- Editor UI is intentionally stubbed (`src/ui/EditorStubPanel.tsx`) pending sign-off on the Editor Research Spike (`docs/research/editor-spike.md` §8) and ADR 0002 (`docs/adr/0002-editor-architecture.md`) before implementation.
-- Never modify `spec/`; keep repo paths relative; run `scripts/verify.sh` locally before pushing.
+## Signed-Off Decisions & Constraints (verbatim intent)
+1. **Turtle Metadata Export (Phase 2):** Strict standard RDF/OWL/SHACL by default + opt-in `"Include OGV tier/graph metadata"` toggle (`ogv:tier`, `ogv:graphId`, `ogv:nodeKind`) + UI lossiness banner.
+2. **Tier 1–2 Guardrails:** Gate Tier 1–2 edits behind `"Unlock Upper Tiers (T1–T2)"` (default `false`); default new-node creation to Tier 3–4 (Tier 4 default).
+3. **Node Deletion Policy:** Lightweight inline confirmation showing `previewDeleteNodeImpact` edge count (`"Delete <label> + K incident edge(s)?"`) before cascade when `K > 0`.
+4. **`StackManagerPanel` Forms:** Kept in `Stack & KGs`, wired into shared `EditorHistoryState` Undo/Redo stack.
+5. **Phase 3 Scope:** XZ-only 3D node dragging deferred behind Phase 1–2 sign-off.
+6. **Draft/History Persistence:** In-memory `VisualizerState` only (survives tab switches and `webglcontextlost`; clears on browser refresh; no `localStorage`).
 
 ## Pitfalls & Gotchas (do not reintroduce)
-- `gh` CLI multi-account: `nonont1010` is currently the active global `gh` account, while private remote `bsommers/ontology-graph-visualizer` belongs to `bsommers`. Push without changing global auth via `GH_TOKEN="$(gh auth token --user bsommers)" git push origin main`.
-- `typescript` pinned to `5.9.3` (`typescript-eslint@8.74.0` requires `< 6.1.0`).
-- `@types/node` is not installed; Node-only test helpers (e.g., `tests/integration/brand-assets.test.ts`) use typed dynamic `import("node:fs")`.
-- Use `lumagrid/transforms` (not full `lumagrid`) in Node tests due to optional peer deps.
-- Unshifted `1`–`5` remain camera presets (`isometric`, `top-plate`, `side-tree`, `roots-up`, `crown-up`), while `Shift+1..4` / `!@#$` toggle tiers and `Shift+0` / `)` shows all tiers.
+- Keep `SELF_LOOP_EDGE` / `DUPLICATE_TRIPLE_EDGE` in `collectSceneWarnings(doc)` rather than `validateSceneDocument` so `tests/security/model-bounds.test.ts` stays valid.
+- React 19 ESLint rule `react-hooks/set-state-in-effect` is active under `eslint . --max-warnings 0`; derive synchronized draft overrides during render rather than calling `setState` in `useEffect`.
+- `gh` CLI multi-account: push private remote `bsommers/ontology-graph-visualizer` via `GH_TOKEN="$(gh auth token --user bsommers)" git push origin main`.
 
 ## Working Tree & Background Processes
-- Clean working tree synced to `origin/main` (Editor Research Spike + ADR 0002 + toggleable 3D labels, selective tier toggles, plane/grouping visibility, cloud shapes, and bounded thickness).
-- No background servers or daemons running (previous Vite dev server stopped on server restart; restart with `pnpm run dev` when needed).
+- Modified/created files for Phase 1 editor in working tree (`src/model/`, `src/ui/`, `src/index.ts`, `docs/`, `tests/`); `src/ui/EditorStubPanel.tsx` deleted.
+- No background servers or daemons running.
 
 ## Next steps (exact commands, in order)
-1. `bash scripts/verify.sh --quick` (confirm green baseline)
-2. Review/commit the new label/tier/plane/cloud/thickness features + Editor Research Spike docs (`docs/research/editor-spike.md` §8 & `docs/adr/0002-editor-architecture.md`).
-3. Confirm sign-off on the 6 open choices in `docs/research/editor-spike.md` §8, accept ADR 0002, and begin Phase 1 editor implementation (`src/model/editorCommands.ts`, `src/model/editorHistory.ts`, `src/ui/EditorPanel.tsx`, Click-to-Link pick mode).
+1. `bash scripts/verify.sh --quick` (confirm green baseline in fresh session)
+2. Commit Phase 1 editor changes (if desired) and refresh `docs/` architecture diagram/references mentioning `EditorStubPanel.tsx`.
+3. Implement **Phase 2** per [docs/adr/0002-editor-architecture.md](docs/adr/0002-editor-architecture.md) & [docs/research/editor-spike.md](docs/research/editor-spike.md): fix `stackIo.ts` target prefix & blank-node QName bugs, enforce early `maxNodes`/`maxEdges` in `loadStackFromString`, add bounded `[ ... ]` blank-node property lists in `turtleLoader.ts`, add opt-in `ogv:*` metadata toggle + lossiness banner, and add inline `Source` sub-tab to `EditorPanel.tsx`.

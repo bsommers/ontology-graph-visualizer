@@ -20,6 +20,7 @@ import {
   type CloudLayoutMode,
   type PlaneShape,
 } from "../layout/plateTreeLayout";
+import { canRedo, canUndo } from "../model/editorHistory";
 import {
   ONTOLOGY_TIERS,
   type OntologySceneDocument,
@@ -30,7 +31,7 @@ import type {
   RendererAdapter,
   RendererThemeTokens,
 } from "../scene/rendererAdapter";
-import { EditorStubPanel } from "./EditorStubPanel";
+import { EditorPanel } from "./EditorPanel";
 import { NodeInspectorPanel } from "./NodeInspectorPanel";
 import { StackManagerPanel } from "./StackManagerPanel";
 import { TierAnalyticsPanel } from "./TierAnalyticsPanel";
@@ -249,6 +250,13 @@ export function VisualizerShell({
     setError,
     setContextLost,
     setCameraPreset,
+    undo,
+    redo,
+    breakHistoryCoalesce,
+    toggleUnlockUpperTiers,
+    startLinkPick,
+    cancelLinkPick,
+    applyEditorOp,
   } = useVisualizerStore(defaultDoc);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -323,7 +331,8 @@ export function VisualizerShell({
       theme: rendererTheme,
       reducedMotion: state.reducedMotion,
       callbacks: {
-        onSelectNode: (nodeId) => selectNode(nodeId),
+        onSelectNode: (nodeId) =>
+          dispatch({ type: "VIEWPORT_CLICK_NODE", nodeId }),
         onHoverNode: (nodeId) => hoverNode(nodeId),
         onOrientationChange: (orientation) => setOrientation(orientation),
         onContextLost: (reason) => {
@@ -444,7 +453,12 @@ export function VisualizerShell({
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toUpperCase();
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
         return;
       }
       const camera = rendererRef.current?.getCameraController() ?? null;
@@ -458,7 +472,11 @@ export function VisualizerShell({
         },
         dispatch,
         camera,
-        { bounds: layoutBounds, orientation: state.orientation },
+        {
+          bounds: layoutBounds,
+          orientation: state.orientation,
+          editorMode: state.editorMode,
+        },
       );
       if (handled) {
         event.preventDefault();
@@ -470,7 +488,7 @@ export function VisualizerShell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dispatch, layoutBounds, state.orientation]);
+  }, [dispatch, layoutBounds, state.orientation, state.editorMode]);
 
   const handlePresetClick = (preset: CameraPreset) => {
     if (preset === "crown-up") {
@@ -949,6 +967,37 @@ export function VisualizerShell({
               />
             </label>
 
+            <div role="group" aria-label="History" style={{ display: "flex", gap: "4px" }}>
+              <button
+                type="button"
+                data-testid="toolbar-undo"
+                disabled={!canUndo(state.history)}
+                onClick={undo}
+                title="Undo (Ctrl+Z)"
+                style={{
+                  ...toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme),
+                  opacity: canUndo(state.history) ? 1 : 0.45,
+                  cursor: canUndo(state.history) ? "pointer" : "not-allowed",
+                }}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                data-testid="toolbar-redo"
+                disabled={!canRedo(state.history)}
+                onClick={redo}
+                title="Redo (Ctrl+Shift+Z)"
+                style={{
+                  ...toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme),
+                  opacity: canRedo(state.history) ? 1 : 0.45,
+                  cursor: canRedo(state.history) ? "pointer" : "not-allowed",
+                }}
+              >
+                Redo
+              </button>
+            </div>
+
             <label
               style={{
                 padding: "4px 8px",
@@ -1140,10 +1189,33 @@ export function VisualizerShell({
                 onError={(message) => setError(message)}
               />
             ) : (
-              <EditorStubPanel
+              <EditorPanel
                 stack={state.stack}
                 document={state.document}
                 selectedNodeId={state.selectedNodeId}
+                history={state.history}
+                editorMode={state.editorMode}
+                linkOriginNodeId={state.linkOriginNodeId}
+                linkPredicateDraft={state.linkPredicateDraft}
+                unlockUpperTiers={state.unlockUpperTiers}
+                validationWarnings={state.validationWarnings}
+                onApplyOp={applyEditorOp}
+                onUndo={undo}
+                onRedo={redo}
+                onBreakCoalesce={breakHistoryCoalesce}
+                onToggleUnlockUpperTiers={toggleUnlockUpperTiers}
+                onStartLinkPick={startLinkPick}
+                onCancelLinkPick={cancelLinkPick}
+                onSetLinkPredicateDraft={(predicate) =>
+                  dispatch({ type: "SET_LINK_PREDICATE_DRAFT", predicate })
+                }
+                onSelectNode={(nodeId) => {
+                  selectNode(nodeId);
+                  if (nodeId) {
+                    rendererRef.current?.focusNode(nodeId);
+                  }
+                }}
+                onError={(message) => setError(message)}
               />
             )}
           </aside>
@@ -1214,6 +1286,41 @@ export function VisualizerShell({
               })}
             </div>
 
+            {state.editorMode === "pick-link-target" && state.linkOriginNodeId && (
+              <div
+                data-testid="link-pick-banner"
+                role="status"
+                style={{
+                  position: "absolute",
+                  top: "12px",
+                  right: "12px",
+                  zIndex: 3,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  border: `1px solid ${activeTheme.colors.categorical[0]}`,
+                  background: activeTheme.surface.surface,
+                  color: activeTheme.text.primary,
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                <span>
+                  Click a target node to link from {state.linkOriginNodeId} (
+                  {state.linkPredicateDraft || "rdfs:seeAlso"})
+                </span>
+                <button
+                  type="button"
+                  onClick={cancelLinkPick}
+                  style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
+                >
+                  Cancel (Esc)
+                </button>
+              </div>
+            )}
+
             <div
               ref={viewportRef}
               data-testid="ontology-viewport"
@@ -1230,6 +1337,10 @@ export function VisualizerShell({
                 if (nodeId) {
                   rendererRef.current?.focusNode(nodeId);
                 }
+              }}
+              onEditNode={(nodeId) => {
+                selectNode(nodeId);
+                setLeftTab("editor");
               }}
             />
           </aside>

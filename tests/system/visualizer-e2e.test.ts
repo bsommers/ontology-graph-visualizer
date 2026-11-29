@@ -6,6 +6,7 @@ import { ThemeProvider, darkTheme } from "lumagrid";
 import { App } from "../../src/App";
 import { buildHospitalitySampleDocument } from "../../src/ingest/hospitalitySample";
 import { computePlateElevations, computeSceneLayout } from "../../src/layout/plateTreeLayout";
+import { previewDeleteNodeImpact } from "../../src/model/editorCommands";
 import {
   getNodeDetail,
   validateSceneDocument,
@@ -407,5 +408,96 @@ describe("TC-17: End-to-end 4-tier ontology visualizer user journey", () => {
 
     renderer.dispose();
     expect(renderer.getMetrics().isDisposed).toBe(true);
+  });
+
+  it("executes Phase 1 editor journey: create node, Click-to-Link, edit constraint, cascade delete, Ctrl+Z undo & redo", () => {
+    const doc = buildHospitalitySampleDocument();
+    let state = createInitialVisualizerState(doc);
+    const dispatch = (action: VisualizerAction) => {
+      state = visualizerReducer(state, action);
+    };
+    const camera = new CameraController();
+
+    // 1. Create a new Tier 4 node
+    dispatch({
+      type: "APPLY_EDITOR_OP",
+      op: {
+        type: "create-node",
+        input: {
+          tier: 4,
+          graphId: "hotel-ops",
+          id: "Sensor_204_Air",
+          label: "Air Sensor 204",
+          kind: "instance",
+        },
+      },
+      label: "Create Air Sensor 204",
+    });
+    expect(state.selectedNodeId).toBe("Sensor_204_Air");
+
+    // 2. Click-to-Link to Room_204
+    dispatch({
+      type: "START_LINK_PICK",
+      sourceNodeId: "Sensor_204_Air",
+      predicate: "hosp:monitorsRoom",
+    });
+    dispatch({ type: "VIEWPORT_CLICK_NODE", nodeId: "Room_204" });
+    expect(
+      state.document.edges.some(
+        (e) =>
+          e.source === "Sensor_204_Air" &&
+          e.target === "Room_204" &&
+          e.predicate === "hosp:monitorsRoom",
+      ),
+    ).toBe(true);
+
+    // 3. Add SHACL constraint & update label
+    dispatch({
+      type: "APPLY_EDITOR_OP",
+      op: {
+        type: "update-node",
+        nodeId: "Sensor_204_Air",
+        patch: { label: "Air Quality Sensor 204", constraints: ["ppm <= 1000"] },
+      },
+      label: "Edit Air Sensor 204",
+    });
+
+    // 4. Preview delete impact & cascade delete
+    const impact = previewDeleteNodeImpact(state.stack, "Sensor_204_Air");
+    expect(impact?.incidentEdges).toHaveLength(1);
+    dispatch({
+      type: "APPLY_EDITOR_OP",
+      op: { type: "delete-node", nodeId: "Sensor_204_Air", policy: "cascade" },
+      label: "Cascade delete Air Sensor 204",
+    });
+    expect(state.document.nodes.some((n) => n.id === "Sensor_204_Air")).toBe(false);
+
+    // 5. Ctrl+Z undo restores node + incident edge cleanly
+    expect(handleVisualizerKeyDown({ key: "z", ctrlKey: true }, dispatch, camera)).toBe(true);
+    expect(state.document.nodes.some((n) => n.id === "Sensor_204_Air")).toBe(true);
+    expect(
+      state.document.edges.some(
+        (e) => e.source === "Sensor_204_Air" && e.target === "Room_204",
+      ),
+    ).toBe(true);
+
+    // 6. Ctrl+Shift+Z redo removes it again and renders cleanly with zero leaks
+    expect(
+      handleVisualizerKeyDown({ key: "Z", ctrlKey: true, shiftKey: true }, dispatch, camera),
+    ).toBe(true);
+    expect(state.document.nodes.some((n) => n.id === "Sensor_204_Air")).toBe(false);
+
+    const harness = createMockBackendHarness();
+    const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+    expect(renderer.mount({ container: createMockContainer(800, 600) })).toBe(true);
+    renderer.setDocument(state.document, computeSceneLayout(state.document));
+    const scene = harness.getLastScene();
+    expect(scene).not.toBeNull();
+    if (scene) {
+      assertAllSceneValuesFinite(scene);
+    }
+    renderer.dispose();
+    expect(renderer.getMetrics().activeGeometries).toBe(0);
+    expect(renderer.getMetrics().activeMaterials).toBe(0);
   });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyTransaction,
+  buildDefaultOntologyStack,
+  createEdge,
+  createNode,
   getNodeDetail,
   validateSceneDocument,
   type OntologyEdge,
@@ -113,5 +117,45 @@ describe("model bounds and untrusted strings (TC-10)", () => {
     const detail = getNodeDetail(doc, "xss-node");
     expect(detail?.node.label).toBe(xssLabel);
     expect(detail?.node.uri).toBe(jsUri);
+  });
+
+  it("enforces ModelLimits in editorCommands before allocating nodes or edges", () => {
+    const stack = buildDefaultOntologyStack();
+    const currentNodeCount = stack.tier1Foundation.nodes.length +
+      stack.tier2Middle.reduce((acc, m) => acc + m.nodes.length, 0) +
+      stack.tier3Domains.reduce((acc, m) => acc + m.nodes.length, 0) +
+      stack.tier4Graphs.reduce((acc, m) => acc + m.nodes.length, 0);
+
+    const overNodes = createNode(
+      stack,
+      { tier: 4, graphId: "hotel-ops", label: "Over Limit Node" },
+      { limits: { maxNodes: currentNodeCount } },
+    );
+    expect(overNodes.ok).toBe(false);
+    if (!overNodes.ok) {
+      expect(overNodes.issues[0]?.code).toBe("NODE_LIMIT_EXCEEDED");
+    }
+
+    const overEdges = createEdge(
+      stack,
+      { source: "Room_204", target: "Room_205", predicate: "hosp:rel" },
+      { limits: { maxEdges: 1 } },
+    );
+    expect(overEdges.ok).toBe(false);
+    if (!overEdges.ok) {
+      expect(overEdges.issues[0]?.code).toBe("EDGE_LIMIT_EXCEEDED");
+    }
+
+    const overTx = applyTransaction(
+      stack,
+      [
+        {
+          type: "create-node",
+          input: { tier: 4, graphId: "hotel-ops", label: "<script>alert(1)</script>" },
+        },
+      ],
+      { limits: { maxNodes: currentNodeCount } },
+    );
+    expect(overTx.ok).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 # ADR 0002: Interactive Ontology & Graph Editor Architecture
 
-- **Status:** Proposed
-- **Date:** 2026-11-25
+- **Status:** Accepted
+- **Date:** 2026-11-28
 
 ## Decision
 
@@ -50,3 +50,12 @@ No new runtime dependencies are added for Phases 1–2:
 ## Scope Boundary
 
 This ADR governs interactive client-side authoring, validation, undo/redo, and local stack serialization within `ontology-graph-visualizer` (`src/model/`, `src/ingest/`, `src/layout/`, `src/scene/`, `src/ui/`). Consistent with [ADR 0001](./0001-toolchain-and-architecture.md), remote persistence, collaborative multi-user CRDT sync, SPARQL Update (`SPARQL 1.1 Update`) endpoints, and the FastAPI/Fuseki backend described in `spec/` remain out of scope; files under `spec/` remain read-only.
+
+## Signed-Off Product Decisions
+
+1. **Turtle Metadata Export (Phase 2):** Strict standard RDF/OWL/SHACL by default + opt-in `"Include OGV tier/graph metadata"` toggle (`ogv:tier`, `ogv:graphId`, `ogv:nodeKind`) + UI lossiness banner.
+2. **Tier 1–2 Guardrails:** Gate Tier 1–2 (`BFO` / `Middle`) node/subgraph mutations behind an explicit `"Unlock Upper Tiers (T1–T2)"` toggle (`unlockUpperTiers`, default `false`); default new-node creation to Tier 3–4 (Tier 4 default).
+3. **Node Deletion Policy:** Show lightweight inline confirmation with `previewDeleteNodeImpact` edge count (`"Delete <label> + K incident edge(s)?"`) before cascading when `K > 0`.
+4. **`StackManagerPanel` Consolidation:** Keep `"Create KG"`, `"Add Node"`, and `"Link Nodes"` forms in `Stack & KGs`, wired through `editorCommands` and the shared `EditorHistoryState` Undo/Redo stack.
+5. **Phase 3 Scope:** XZ-only plate-constrained 3D node dragging is deferred behind Phase 1–2 sign-off.
+6. **Persistent Draft Storage:** In-memory `VisualizerState` only (survives tab switches and `webglcontextlost`; clears on browser refresh; zero `localStorage` usage).

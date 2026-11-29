@@ -12,7 +12,7 @@ import type {
   RendererAdapter,
   RendererMetrics,
 } from "../../src/scene/rendererAdapter";
-import { EditorStubPanel } from "../../src/ui/EditorStubPanel";
+import { EditorPanel } from "../../src/ui/EditorPanel";
 import { NodeInspectorPanel } from "../../src/ui/NodeInspectorPanel";
 import { StackManagerPanel } from "../../src/ui/StackManagerPanel";
 import {
@@ -202,6 +202,16 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     expect(handleVisualizerKeyDown({ key: "g" }, dispatch, camera)).toBe(true);
     expect(handleVisualizerKeyDown({ key: "0", shiftKey: true }, dispatch, camera)).toBe(true);
     expect(handleVisualizerKeyDown({ key: ")" }, dispatch, camera)).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "z", ctrlKey: true }, dispatch, camera)).toBe(true);
+    expect(
+      handleVisualizerKeyDown({ key: "Z", ctrlKey: true, shiftKey: true }, dispatch, camera),
+    ).toBe(true);
+    expect(handleVisualizerKeyDown({ key: "y", ctrlKey: true }, dispatch, camera)).toBe(true);
+    expect(
+      handleVisualizerKeyDown({ key: "Escape" }, dispatch, camera, {
+        editorMode: "pick-link-target",
+      }),
+    ).toBe(true);
 
     expect(actions).toEqual([
       { type: "TOGGLE_ORIENTATION" },
@@ -219,6 +229,10 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
       { type: "TOGGLE_GROUPINGS" },
       { type: "SHOW_ALL_TIERS" },
       { type: "SHOW_ALL_TIERS" },
+      { type: "UNDO" },
+      { type: "REDO" },
+      { type: "REDO" },
+      { type: "CANCEL_LINK_PICK" },
     ]);
   });
 
@@ -436,15 +450,43 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
 
     const editorHtml = renderToStaticMarkup(
       <ThemeProvider theme={darkTheme}>
-        <EditorStubPanel
+        <EditorPanel
           stack={state.stack}
           document={state.document}
           selectedNodeId="Room_204"
+          history={state.history}
+          editorMode={state.editorMode}
+          linkOriginNodeId={state.linkOriginNodeId}
+          linkPredicateDraft={state.linkPredicateDraft}
+          unlockUpperTiers={state.unlockUpperTiers}
+          validationWarnings={state.validationWarnings}
+          onApplyOp={() => {}}
+          onUndo={() => {}}
+          onRedo={() => {}}
+          onBreakCoalesce={() => {}}
+          onToggleUnlockUpperTiers={() => {}}
+          onStartLinkPick={() => {}}
+          onCancelLinkPick={() => {}}
+          onSetLinkPredicateDraft={() => {}}
+          onSelectNode={() => {}}
+          onError={() => {}}
         />
       </ThemeProvider>,
     );
-    expect(editorHtml).toContain("Ontology &amp; Graph Editor (Stub)");
+    expect(editorHtml).toContain("Ontology &amp; Graph Editor");
     expect(editorHtml).toContain("Room_204");
+
+    // StackManagerPanel edits enter shared Undo/Redo history & survive SET_CONTEXT_LOST
+    state = visualizerReducer(state, { type: "TOGGLE_UNLOCK_UPPER_TIERS" });
+    state = visualizerReducer(state, { type: "SET_CONTEXT_LOST", contextLost: true });
+    expect(state.unlockUpperTiers).toBe(true);
+    expect(state.history.past.length).toBeGreaterThan(0);
+
+    const beforeUndoNodes = state.document.nodes.length;
+    state = visualizerReducer(state, { type: "UNDO" });
+    expect(state.document.nodes.length).toBeLessThanOrEqual(beforeUndoNodes);
+    state = visualizerReducer(state, { type: "REDO" });
+    expect(state.document.nodes.length).toBe(beforeUndoNodes);
 
     const loadedStack = createInitialVisualizerState(doc).stack;
     state = visualizerReducer(state, { type: "LOAD_STACK", stack: loadedStack });

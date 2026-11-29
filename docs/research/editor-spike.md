@@ -1,7 +1,7 @@
 # Research Spike: Interactive Ontology & Graph Editor Architecture
 
-- **Status:** Draft for Architectural Sign-Off
-- **Date:** 2026-11-26
+- **Status:** Signed Off (Accepted via ADR 0002)
+- **Date:** 2026-11-28
 - **Scope:** Authoring & editing subsystem replacing [EditorStubPanel.tsx](src/ui/EditorStubPanel.tsx) across `src/model/`, `src/ingest/`, `src/layout/`, `src/scene/`, and `src/ui/`
 - **Reference Baseline:** [AGENTS.md](AGENTS.md), [docs/SPEC.md](docs/SPEC.md), [docs/adr/0001-toolchain-and-architecture.md](docs/adr/0001-toolchain-and-architecture.md)
 
@@ -356,13 +356,11 @@ Verified against [VisualizerShell.tsx:328-361](src/ui/VisualizerShell.tsx#L328-L
 
 ---
 
-## 8. Open Decisions for Sign-Off
+## 8. Open Decisions for Sign-Off (Resolved 2026-11-28)
 
-Confirm these 6 product/architectural choices before Phase 1 implementation begins:
-
-1. **Turtle Metadata Annotation vs Strict RDF:** Should `dumpStack(stack, "turtle")` default to strict standard OWL/RDFS/SHACL (with an explicit UI lossiness warning banner) and offer an opt-in `"Include OGV tier/graph metadata"` toggle (`ogv:tier`, `ogv:graphId`), or always emit `ogv:*` predicates?
-2. **Tier 1–3 Authoring Guardrails:** Should editing Tier 1 (`BFO`) and Tier 2 (`CCO`) nodes be enabled unconditionally in the `Node / Edge` tab, or gated behind an `"Unlock Upper Tiers (T1–T2)"` toggle (defaulting new-node creation to Tier 3–4) to prevent accidental foundation edits?
-3. **Node Deletion Policy Default:** On deleting a node with `K > 0` incident edges, should the UI require a lightweight inline confirmation showing the `previewImpact` edge count (`"Delete node + K edges"`), or cascade immediately relying on `Ctrl+Z` Undo?
-4. **`StackManagerPanel` Consolidation:** Should the existing `"Create Knowledge Graph"`, `"Add Node to KG"`, and `"Link Nodes"` forms in [StackManagerPanel.tsx:560-684](src/ui/StackManagerPanel.tsx#L560-L684) remain in `Stack & KGs` (wired to the new `editorCommands` + undo history) or move exclusively into `EditorPanel` so `Stack & KGs` focuses on module/file/catalog swaps?
-5. **Phase 3 Scope:** Confirm whether XZ-only node dragging is deferred behind Phase 1–2 sign-off or required in the initial editor milestone.
-6. **Persistent Draft Storage:** Should unsaved editor drafts live strictly in in-memory `VisualizerState` (surviving tab switches and `webglcontextlost`, cleared on browser refresh), or also opt into `localStorage` auto-save (noting `maxPayloadBytes = 10 MiB` exceeds typical `~5 MiB` `localStorage` quotas)?
+1. **Turtle Metadata Annotation vs Strict RDF:** **Resolved:** Strict standard RDF/OWL/SHACL by default + opt-in `"Include OGV tier/graph metadata"` toggle (`ogv:tier`, `ogv:graphId`, `ogv:nodeKind`) + UI lossiness banner.
+2. **Tier 1–3 Authoring Guardrails:** **Resolved:** Gate Tier 1–2 (`BFO` / `Middle`) node/subgraph edits behind `"Unlock Upper Tiers (T1–T2)"` toggle (default `false`); default new-node creation to Tier 3–4 (Tier 4 default).
+3. **Node Deletion Policy Default:** **Resolved:** Show lightweight inline confirmation with `previewDeleteNodeImpact` edge count (`"Delete <label> + K incident edge(s)?"`) before cascading when `K > 0`.
+4. **`StackManagerPanel` Consolidation:** **Resolved:** Keep `"Create Knowledge Graph"`, `"Add Node to KG"`, and `"Link Nodes"` forms in `Stack & KGs`, wired through `editorCommands` and the shared `EditorHistoryState` Undo/Redo stack.
+5. **Phase 3 Scope:** **Resolved:** Defer XZ-only plate-constrained 3D node dragging behind Phase 1–2 sign-off.
+6. **Persistent Draft Storage:** **Resolved:** In-memory `VisualizerState` only (survives tab switches and `webglcontextlost`; clears on page refresh; no `localStorage`).

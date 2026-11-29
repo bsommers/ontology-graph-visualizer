@@ -2,6 +2,7 @@ export {
   DEFAULT_MODEL_LIMITS,
   ONTOLOGY_TIERS,
   classifyEdge,
+  collectSceneWarnings,
   getNodeDetail,
   isCrossTierEdge,
   validateGraphModel,
@@ -33,7 +34,9 @@ export {
   createKnowledgeGraph,
   extractStackFromDocument,
   linkStackNodes,
+  makeUniqueId,
   removeTierModule,
+  slugifyId,
   swapFoundationModule,
   unlinkStackEdge,
 } from "./model/stackComposer";
@@ -46,6 +49,65 @@ export type {
   OntologyStackState,
   StackMutationResult,
 } from "./model/stackComposer";
+
+export {
+  applyEditorOp,
+  applyTransaction,
+  createEdge,
+  createNode,
+  createSubgraph,
+  deleteEdge,
+  deleteNode,
+  deleteSubgraph,
+  previewDeleteNodeImpact,
+  previewDeleteSubgraphImpact,
+  removeEdgeMetadata,
+  removeNodeProperty,
+  setEdgeMetadata,
+  setNodeConstraints,
+  setNodeProperty,
+  updateEdge,
+  updateModuleMeta,
+  updateNode,
+  updateStackMeta,
+  updateSubgraph,
+} from "./model/editorCommands";
+export type {
+  CreateEdgeInput,
+  CreateNodeInput,
+  CreateSubgraphInput,
+  DeleteImpactPreview,
+  DeletePolicy,
+  EdgeMetadataValue,
+  EditorCommandOptions,
+  EditorMutationResult,
+  EditorOp,
+  NodePropertyValue,
+  StackMutationFailure,
+  StackMutationSuccess,
+  UpdateEdgePatch,
+  UpdateModuleMetaPatch,
+  UpdateNodePatch,
+  UpdateStackMetaPatch,
+  UpdateSubgraphPatch,
+} from "./model/editorCommands";
+
+export {
+  DEFAULT_COALESCE_WINDOW_MS,
+  DEFAULT_HISTORY_MAX_DEPTH,
+  breakHistoryCoalesce,
+  canRedo,
+  canUndo,
+  createEditorHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+} from "./model/editorHistory";
+export type {
+  EditorHistoryState,
+  HistoryEntry,
+  PushHistoryOptions,
+} from "./model/editorHistory";
 
 export {
   DEFAULT_INGEST_LIMITS,

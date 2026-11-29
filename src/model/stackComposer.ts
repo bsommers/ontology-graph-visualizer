@@ -6,6 +6,7 @@ import {
   type OntologySceneDocument,
   type OntologyTier,
   type SubgraphDescriptor,
+  type ValidationIssue,
 } from "./ontologyGraph";
 
 export interface OntologyLayerModule {
@@ -62,9 +63,14 @@ export interface LinkStackNodesInput {
 
 export type StackMutationResult =
   | { readonly ok: true; readonly stack: OntologyStackState }
-  | { readonly ok: false; readonly error: string };
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly issues?: readonly ValidationIssue[];
+    };
 
-function slugifyId(text: string, fallback: string): string {
+/** Converts arbitrary label text into a stable, URL-safe identifier slug. */
+export function slugifyId(text: string, fallback: string): string {
   const cleaned = text
     .trim()
     .toLowerCase()
@@ -73,7 +79,8 @@ function slugifyId(text: string, fallback: string): string {
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
-function makeUniqueId(base: string, existing: ReadonlySet<string>): string {
+/** Allocates a deterministic unique identifier not present in existing. */
+export function makeUniqueId(base: string, existing: ReadonlySet<string>): string {
   if (!existing.has(base)) {
     return base;
   }

@@ -1,11 +1,28 @@
 import { useCallback, useReducer } from "react";
 import { buildDefaultOntologyStack } from "../ingest/ontologyCatalog";
 import type { CloudLayoutMode, PlaneShape, Vec3 } from "../layout/plateTreeLayout";
-import type {
-  OntologyEdge,
-  OntologySceneDocument,
-  OntologyTier,
-  TreeOrientation,
+import {
+  applyEditorOp,
+  applyTransaction,
+  createEdge,
+  deleteEdge,
+  type EditorOp,
+} from "../model/editorCommands";
+import {
+  breakHistoryCoalesce,
+  createEditorHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type EditorHistoryState,
+} from "../model/editorHistory";
+import {
+  collectSceneWarnings,
+  type OntologyEdge,
+  type OntologySceneDocument,
+  type OntologyTier,
+  type TreeOrientation,
+  type ValidationIssue,
 } from "../model/ontologyGraph";
 import {
   addNodeToKnowledgeGraph,
@@ -13,10 +30,8 @@ import {
   composeStack,
   createKnowledgeGraph,
   extractStackFromDocument,
-  linkStackNodes,
   removeTierModule,
   swapFoundationModule,
-  unlinkStackEdge,
   type AddKnowledgeGraphNodeInput,
   type CreateKnowledgeGraphInput,
   type LinkStackNodesInput,
@@ -26,10 +41,18 @@ import {
 import type { CameraController, CameraPreset } from "../scene/cameraContract";
 import type { BackdropMode } from "../scene/rendererAdapter";
 
+export type EditorMode = "select" | "pick-link-target";
+
 export interface VisualizerState {
   readonly stack: OntologyStackState;
   readonly document: OntologySceneDocument;
   readonly prunedEdgeCount: number;
+  readonly history: EditorHistoryState;
+  readonly editorMode: EditorMode;
+  readonly linkOriginNodeId: string | null;
+  readonly linkPredicateDraft: string;
+  readonly unlockUpperTiers: boolean;
+  readonly validationWarnings: readonly ValidationIssue[];
   readonly orientation: TreeOrientation;
   readonly selectedNodeId: string | null;
   readonly hoveredNodeId: string | null;
@@ -55,6 +78,7 @@ export type VisualizerAction =
   | { readonly type: "TOGGLE_ORIENTATION" }
   | { readonly type: "SET_ORIENTATION"; readonly orientation: TreeOrientation }
   | { readonly type: "SELECT_NODE"; readonly nodeId: string | null }
+  | { readonly type: "VIEWPORT_CLICK_NODE"; readonly nodeId: string | null }
   | { readonly type: "HOVER_NODE"; readonly nodeId: string | null }
   | { readonly type: "TOGGLE_TIER"; readonly tier: OntologyTier }
   | { readonly type: "SHOW_ALL_TIERS" }
@@ -96,6 +120,37 @@ export type VisualizerAction =
   | { readonly type: "ADD_KG_NODE"; readonly input: AddKnowledgeGraphNodeInput }
   | { readonly type: "LINK_NODES"; readonly input: LinkStackNodesInput }
   | { readonly type: "UNLINK_EDGE"; readonly edgeId: string }
+  | {
+      readonly type: "APPLY_EDITOR_OP";
+      readonly op: EditorOp;
+      readonly label: string;
+      readonly coalesceKey?: string;
+      readonly timestampMs?: number;
+    }
+  | {
+      readonly type: "APPLY_EDITOR_TRANSACTION";
+      readonly ops: readonly EditorOp[];
+      readonly label: string;
+      readonly timestampMs?: number;
+    }
+  | { readonly type: "UNDO" }
+  | { readonly type: "REDO" }
+  | { readonly type: "BREAK_HISTORY_COALESCE" }
+  | { readonly type: "TOGGLE_UNLOCK_UPPER_TIERS" }
+  | { readonly type: "SET_UNLOCK_UPPER_TIERS"; readonly unlocked: boolean }
+  | {
+      readonly type: "START_LINK_PICK";
+      readonly sourceNodeId: string;
+      readonly predicate?: string;
+    }
+  | { readonly type: "SET_LINK_PREDICATE_DRAFT"; readonly predicate: string }
+  | {
+      readonly type: "COMPLETE_LINK_PICK";
+      readonly targetNodeId: string;
+      readonly predicate?: string;
+      readonly directed?: boolean;
+    }
+  | { readonly type: "CANCEL_LINK_PICK" }
   | { readonly type: "RESET_DEFAULT_STACK" }
   | { readonly type: "SET_ERROR"; readonly message: string | null }
   | { readonly type: "SET_CONTEXT_LOST"; readonly contextLost: boolean }
@@ -113,6 +168,7 @@ export interface VisualizerKeyEvent {
 export interface KeyBindingContext {
   readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
   readonly orientation?: TreeOrientation;
+  readonly editorMode?: EditorMode;
 }
 
 const DEFAULT_VISIBLE_TIERS: Readonly<Record<OntologyTier, boolean>> = {
@@ -143,24 +199,57 @@ const SHIFT_TIER_BY_KEY: Readonly<Record<string, OntologyTier>> = {
   $: 4,
 };
 
+interface ApplyStackOptions {
+  readonly clearSelection?: boolean;
+  readonly label?: string;
+  readonly coalesceKey?: string;
+  readonly timestampMs?: number;
+  readonly recordHistory?: boolean;
+  readonly preferredSelectedNodeId?: string | null;
+}
+
 function applyStackUpdate(
   state: VisualizerState,
   nextStack: OntologyStackState,
-  clearSelection = false,
+  options: ApplyStackOptions | boolean = {},
 ): VisualizerState {
+  const opts: ApplyStackOptions =
+    typeof options === "boolean" ? { clearSelection: options } : options;
   const composed = composeStack(nextStack);
+  const candidateSelected =
+    opts.preferredSelectedNodeId !== undefined
+      ? opts.preferredSelectedNodeId
+      : state.selectedNodeId;
   const selectedStillExists =
-    !clearSelection &&
-    state.selectedNodeId !== null &&
-    composed.document.nodes.some((n) => n.id === state.selectedNodeId);
+    !opts.clearSelection &&
+    candidateSelected !== null &&
+    composed.document.nodes.some((n) => n.id === candidateSelected);
+  const nextSelectedNodeId = selectedStillExists ? candidateSelected : null;
+
+  const linkOriginStillExists =
+    state.linkOriginNodeId !== null &&
+    composed.document.nodes.some((n) => n.id === state.linkOriginNodeId);
+
+  const nextHistory =
+    opts.recordHistory === false
+      ? state.history
+      : pushHistory(state.history, nextStack, opts.label ?? "Edit stack", {
+          coalesceKey: opts.coalesceKey,
+          timestampMs: opts.timestampMs,
+          selectedNodeId: nextSelectedNodeId,
+        });
 
   return {
     ...state,
     stack: nextStack,
     document: composed.document,
     prunedEdgeCount: composed.prunedEdges.length,
-    selectedNodeId: selectedStillExists ? state.selectedNodeId : null,
-    hoveredNodeId: clearSelection ? null : state.hoveredNodeId,
+    history: nextHistory,
+    editorMode: linkOriginStillExists ? state.editorMode : "select",
+    linkOriginNodeId: linkOriginStillExists ? state.linkOriginNodeId : null,
+    validationWarnings: collectSceneWarnings(composed.document),
+    selectedNodeId: nextSelectedNodeId,
+    hoveredNodeId: opts.clearSelection ? null : state.hoveredNodeId,
     errorMessage: null,
   };
 }
@@ -175,10 +264,18 @@ export function createInitialVisualizerState(
       ? buildDefaultOntologyStack()
       : extractStackFromDocument(initialDoc);
   const composed = composeStack(stack);
+  const document =
+    initialDoc.id === "hospitality-it-sec-4tier" ? initialDoc : composed.document;
   return {
     stack,
-    document: initialDoc.id === "hospitality-it-sec-4tier" ? initialDoc : composed.document,
+    document,
     prunedEdgeCount: 0,
+    history: createEditorHistory(stack, "Initial stack"),
+    editorMode: "select",
+    linkOriginNodeId: null,
+    linkPredicateDraft: "rdfs:seeAlso",
+    unlockUpperTiers: false,
+    validationWarnings: collectSceneWarnings(document),
     orientation: "tier4-roots",
     selectedNodeId: null,
     hoveredNodeId: null,
@@ -223,6 +320,43 @@ export function visualizerReducer(
         ...state,
         selectedNodeId: action.nodeId,
       };
+    case "VIEWPORT_CLICK_NODE": {
+      if (state.editorMode === "pick-link-target" && state.linkOriginNodeId !== null) {
+        if (!action.nodeId) {
+          return {
+            ...state,
+            editorMode: "select",
+            linkOriginNodeId: null,
+          };
+        }
+        const predicate = state.linkPredicateDraft.trim() || "rdfs:seeAlso";
+        const res = createEdge(state.stack, {
+          source: state.linkOriginNodeId,
+          target: action.nodeId,
+          predicate,
+          directed: true,
+        });
+        if (!res.ok) {
+          return {
+            ...state,
+            editorMode: "select",
+            linkOriginNodeId: null,
+            errorMessage: res.error,
+          };
+        }
+        return {
+          ...applyStackUpdate(state, res.stack, {
+            label: `Link ${state.linkOriginNodeId} → ${action.nodeId}`,
+          }),
+          editorMode: "select",
+          linkOriginNodeId: null,
+        };
+      }
+      return {
+        ...state,
+        selectedNodeId: action.nodeId,
+      };
+    }
     case "HOVER_NODE":
       return {
         ...state,
@@ -329,19 +463,30 @@ export function visualizerReducer(
           Number.isFinite(action.planeThickness) ? action.planeThickness : 0,
         ),
       };
-    case "SET_DOCUMENT":
+    case "SET_DOCUMENT": {
+      const nextStack = extractStackFromDocument(action.document);
       return {
         ...state,
-        stack: extractStackFromDocument(action.document),
+        stack: nextStack,
         document: action.document,
         prunedEdgeCount: 0,
+        history: pushHistory(state.history, nextStack, `Load "${action.document.title}"`, {
+          selectedNodeId: null,
+        }),
+        editorMode: "select",
+        linkOriginNodeId: null,
+        validationWarnings: collectSceneWarnings(action.document),
         selectedNodeId: null,
         hoveredNodeId: null,
         visibleGraphIds: "all",
         errorMessage: null,
       };
+    }
     case "LOAD_STACK":
-      return applyStackUpdate(state, action.stack, true);
+      return applyStackUpdate(state, action.stack, {
+        clearSelection: true,
+        label: `Load stack "${action.stack.title}"`,
+      });
     case "SWAP_FOUNDATION": {
       let nextStack = swapFoundationModule(state.stack, action.module);
       if (action.bridgeLinks && action.bridgeLinks.length > 0) {
@@ -352,7 +497,9 @@ export function visualizerReducer(
           crossLayerLinks: [...nextStack.crossLayerLinks, ...extra],
         };
       }
-      return applyStackUpdate(state, nextStack);
+      return applyStackUpdate(state, nextStack, {
+        label: `Swap Tier 1 to "${action.module.name}"`,
+      });
     }
     case "ADD_OR_REPLACE_MODULE": {
       const nextStack = addOrReplaceTierModule(
@@ -362,39 +509,195 @@ export function visualizerReducer(
         action.mode,
         action.externalLinks ?? [],
       );
-      return applyStackUpdate(state, nextStack);
+      return applyStackUpdate(state, nextStack, {
+        label: `${action.mode === "replace" ? "Replace" : "Add"} Tier ${action.tier} "${action.module.name}"`,
+      });
     }
     case "REMOVE_MODULE": {
       const nextStack = removeTierModule(state.stack, action.tier, action.moduleId);
-      return applyStackUpdate(state, nextStack);
+      return applyStackUpdate(state, nextStack, {
+        label: `Remove Tier ${action.tier} module "${action.moduleId}"`,
+      });
     }
     case "CREATE_KG": {
       const res = createKnowledgeGraph(state.stack, action.input);
       if (!res.ok) {
         return { ...state, errorMessage: res.error };
       }
-      return applyStackUpdate(state, res.stack);
+      return applyStackUpdate(state, res.stack, {
+        label: `Create KG "${action.input.label.trim()}"`,
+      });
     }
     case "ADD_KG_NODE": {
       const res = addNodeToKnowledgeGraph(state.stack, action.input);
       if (!res.ok) {
         return { ...state, errorMessage: res.error };
       }
-      return applyStackUpdate(state, res.stack);
+      return applyStackUpdate(state, res.stack, {
+        label: `Add node "${action.input.label.trim()}"`,
+      });
     }
     case "LINK_NODES": {
-      const res = linkStackNodes(state.stack, action.input);
+      const res = createEdge(state.stack, {
+        id: action.input.id,
+        source: action.input.source,
+        target: action.input.target,
+        predicate: action.input.predicate,
+        label: action.input.label,
+        directed: true,
+      });
       if (!res.ok) {
         return { ...state, errorMessage: res.error };
       }
-      return applyStackUpdate(state, res.stack);
+      return applyStackUpdate(state, res.stack, {
+        label: `Link "${action.input.source}" → "${action.input.target}"`,
+      });
     }
     case "UNLINK_EDGE": {
-      const nextStack = unlinkStackEdge(state.stack, action.edgeId);
-      return applyStackUpdate(state, nextStack);
+      const res = deleteEdge(state.stack, action.edgeId);
+      if (!res.ok) {
+        return { ...state, errorMessage: res.error };
+      }
+      return applyStackUpdate(state, res.stack, {
+        label: `Delete edge "${action.edgeId}"`,
+      });
     }
+    case "APPLY_EDITOR_OP": {
+      const res = applyEditorOp(state.stack, action.op, {
+        allowUpperTierMutations: state.unlockUpperTiers,
+      });
+      if (!res.ok) {
+        return { ...state, errorMessage: res.error };
+      }
+      const nextSelected =
+        action.op.type === "create-node" && res.affectedNodeIds[0]
+          ? res.affectedNodeIds[0]
+          : undefined;
+      return applyStackUpdate(state, res.stack, {
+        label: action.label,
+        coalesceKey: action.coalesceKey,
+        timestampMs: action.timestampMs,
+        preferredSelectedNodeId: nextSelected,
+      });
+    }
+    case "APPLY_EDITOR_TRANSACTION": {
+      const res = applyTransaction(state.stack, action.ops, {
+        allowUpperTierMutations: state.unlockUpperTiers,
+      });
+      if (!res.ok) {
+        return { ...state, errorMessage: res.error };
+      }
+      return applyStackUpdate(state, res.stack, {
+        label: action.label,
+        timestampMs: action.timestampMs,
+      });
+    }
+    case "UNDO": {
+      if (state.history.past.length === 0) {
+        return state;
+      }
+      const nextHistory = undoHistory(state.history);
+      return {
+        ...applyStackUpdate(state, nextHistory.present.stack, {
+          recordHistory: false,
+          preferredSelectedNodeId: nextHistory.present.selectedNodeId ?? null,
+        }),
+        history: nextHistory,
+        editorMode: "select",
+        linkOriginNodeId: null,
+      };
+    }
+    case "REDO": {
+      if (state.history.future.length === 0) {
+        return state;
+      }
+      const nextHistory = redoHistory(state.history);
+      return {
+        ...applyStackUpdate(state, nextHistory.present.stack, {
+          recordHistory: false,
+          preferredSelectedNodeId: nextHistory.present.selectedNodeId ?? null,
+        }),
+        history: nextHistory,
+        editorMode: "select",
+        linkOriginNodeId: null,
+      };
+    }
+    case "BREAK_HISTORY_COALESCE":
+      return {
+        ...state,
+        history: breakHistoryCoalesce(state.history),
+      };
+    case "TOGGLE_UNLOCK_UPPER_TIERS":
+      return {
+        ...state,
+        unlockUpperTiers: !state.unlockUpperTiers,
+      };
+    case "SET_UNLOCK_UPPER_TIERS":
+      return {
+        ...state,
+        unlockUpperTiers: action.unlocked,
+      };
+    case "START_LINK_PICK": {
+      const exists = state.document.nodes.some((n) => n.id === action.sourceNodeId);
+      if (!exists) {
+        return {
+          ...state,
+          errorMessage: `Source node "${action.sourceNodeId}" does not exist.`,
+        };
+      }
+      return {
+        ...state,
+        editorMode: "pick-link-target",
+        linkOriginNodeId: action.sourceNodeId,
+        linkPredicateDraft:
+          action.predicate !== undefined ? action.predicate : state.linkPredicateDraft,
+        errorMessage: null,
+      };
+    }
+    case "SET_LINK_PREDICATE_DRAFT":
+      return {
+        ...state,
+        linkPredicateDraft: action.predicate,
+      };
+    case "COMPLETE_LINK_PICK": {
+      if (!state.linkOriginNodeId) {
+        return state;
+      }
+      const predicate =
+        (action.predicate ?? state.linkPredicateDraft).trim() || "rdfs:seeAlso";
+      const res = createEdge(state.stack, {
+        source: state.linkOriginNodeId,
+        target: action.targetNodeId,
+        predicate,
+        directed: action.directed ?? true,
+      });
+      if (!res.ok) {
+        return {
+          ...state,
+          editorMode: "select",
+          linkOriginNodeId: null,
+          errorMessage: res.error,
+        };
+      }
+      return {
+        ...applyStackUpdate(state, res.stack, {
+          label: `Link ${state.linkOriginNodeId} → ${action.targetNodeId}`,
+        }),
+        editorMode: "select",
+        linkOriginNodeId: null,
+      };
+    }
+    case "CANCEL_LINK_PICK":
+      return {
+        ...state,
+        editorMode: "select",
+        linkOriginNodeId: null,
+      };
     case "RESET_DEFAULT_STACK":
-      return applyStackUpdate(state, buildDefaultOntologyStack(), true);
+      return applyStackUpdate(state, buildDefaultOntologyStack(), {
+        clearSelection: true,
+        label: "Reset default stack",
+      });
     case "SET_ERROR":
       return {
         ...state,
@@ -429,12 +732,25 @@ export function handleVisualizerKeyDown(
   camera: CameraController | null,
   context?: KeyBindingContext,
 ): boolean {
-  if (keyEventLike.ctrlKey || keyEventLike.metaKey || keyEventLike.altKey) {
+  const { key, shiftKey = false, ctrlKey = false, metaKey = false, altKey = false } =
+    keyEventLike;
+  const lower = key.toLowerCase();
+
+  if ((ctrlKey || metaKey) && !altKey) {
+    if (lower === "z" && !shiftKey) {
+      dispatch({ type: "UNDO" });
+      return true;
+    }
+    if ((lower === "z" && shiftKey) || (lower === "y" && !shiftKey)) {
+      dispatch({ type: "REDO" });
+      return true;
+    }
     return false;
   }
 
-  const { key, shiftKey = false } = keyEventLike;
-  const lower = key.toLowerCase();
+  if (altKey) {
+    return false;
+  }
 
   if (shiftKey && (key === "1" || key === "2" || key === "3" || key === "4")) {
     const tier = Number(key) as OntologyTier;
@@ -542,7 +858,11 @@ export function handleVisualizerKeyDown(
       dispatch({ type: "TOGGLE_GROUPINGS" });
       return true;
     case "escape":
-      dispatch({ type: "SELECT_NODE", nodeId: null });
+      if (context?.editorMode === "pick-link-target") {
+        dispatch({ type: "CANCEL_LINK_PICK" });
+      } else {
+        dispatch({ type: "SELECT_NODE", nodeId: null });
+      }
       return true;
     case "r":
       dispatch({ type: "SET_CAMERA_PRESET", preset: "isometric" });
@@ -651,6 +971,41 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     dispatch({ type: "RESET_VIEW" });
   }, []);
 
+  const undo = useCallback(() => {
+    dispatch({ type: "UNDO" });
+  }, []);
+
+  const redo = useCallback(() => {
+    dispatch({ type: "REDO" });
+  }, []);
+
+  const breakHistoryCoalesceAction = useCallback(() => {
+    dispatch({ type: "BREAK_HISTORY_COALESCE" });
+  }, []);
+
+  const toggleUnlockUpperTiers = useCallback(() => {
+    dispatch({ type: "TOGGLE_UNLOCK_UPPER_TIERS" });
+  }, []);
+
+  const startLinkPick = useCallback((sourceNodeId: string, predicate?: string) => {
+    dispatch({ type: "START_LINK_PICK", sourceNodeId, predicate });
+  }, []);
+
+  const cancelLinkPick = useCallback(() => {
+    dispatch({ type: "CANCEL_LINK_PICK" });
+  }, []);
+
+  const applyOp = useCallback(
+    (op: EditorOp, label: string, coalesceKey?: string) => {
+      dispatch({ type: "APPLY_EDITOR_OP", op, label, coalesceKey });
+    },
+    [],
+  );
+
+  const applyBatch = useCallback((ops: readonly EditorOp[], label: string) => {
+    dispatch({ type: "APPLY_EDITOR_TRANSACTION", ops, label });
+  }, []);
+
   return {
     state,
     dispatch,
@@ -675,5 +1030,13 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     setContextLost,
     setCameraPreset,
     resetView,
+    undo,
+    redo,
+    breakHistoryCoalesce: breakHistoryCoalesceAction,
+    toggleUnlockUpperTiers,
+    startLinkPick,
+    cancelLinkPick,
+    applyEditorOp: applyOp,
+    applyEditorTransaction: applyBatch,
   };
 }

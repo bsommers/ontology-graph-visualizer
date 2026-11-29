@@ -8,11 +8,11 @@ Allowed internal imports flow strictly downward toward `src/model/`:
 
 | Layer | Directory | Allowed Internal Imports | Responsibility |
 | --- | --- | --- | --- |
-| **Model** | `src/model/` | *(none)* | Core 4-tier graph IR (`OntologySceneDocument`), validation (`validateSceneDocument`), edge classification (`classifyEdge`), lineage extraction (`getNodeDetail`), and modular stack composition (`stackComposer.ts`) |
+| **Model** | `src/model/` | *(none)* | Core 4-tier graph IR (`OntologySceneDocument`), validation (`validateSceneDocument`), edge classification (`classifyEdge`), lineage extraction (`getNodeDetail`), modular stack composition (`stackComposer.ts`), transactional CRUD (`editorCommands.ts`), and bounded undo/redo history (`editorHistory.ts`) |
 | **Ingest** | `src/ingest/` | `model` | Bounded JSON-IR (`parseJsonIr`) & Turtle (`parseTurtleSubset`) loaders, `parseOntologyModule`, `ontologyCatalog`, `hospitalitySample`, `exportIr`, and `stackIo` |
 | **Layout** | `src/layout/` | `model` | Deterministic 4-tier plate elevations (`computePlateElevations`), cubic flip interpolation (`interpolatePlateElevations`), Mulberry32 subgraph XZ packing, and 3D cubic Bézier edge routing (`computeSceneLayout`) |
 | **Scene** | `src/scene/` | `model`, `layout` | Pure 3-space quaternion `CameraController` (`cameraContract.ts`), `RendererAdapter` seam (`rendererAdapter.ts`), and Three.js WebGL backend (`OntologySceneRenderer.ts`) |
-| **UI** | `src/ui/` & `src/App.tsx` | `model`, `ingest`, `layout`, `scene`, `lumagrid` | React state store (`useVisualizerStore.ts`), `VisualizerShell.tsx`, `NodeInspectorPanel.tsx`, `TierAnalyticsPanel.tsx`, `StackManagerPanel.tsx`, and `EditorStubPanel.tsx` |
+| **UI** | `src/ui/` & `src/App.tsx` | `model`, `ingest`, `layout`, `scene`, `lumagrid` | React state store (`useVisualizerStore.ts`), `VisualizerShell.tsx`, `NodeInspectorPanel.tsx`, `TierAnalyticsPanel.tsx`, `StackManagerPanel.tsx`, and `EditorPanel.tsx` |
 
 External I/O directories:
 - `raw_inputs/`: read-only source ontologies (`.ttl`, `.json`; gitignored except `README.md`).
