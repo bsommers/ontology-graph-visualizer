@@ -6,6 +6,9 @@ import {
   parseJsonIr,
   sanitizeExternalUri,
 } from "../../src/ingest/loader";
+import { loadStackFromString, saveStackToJson } from "../../src/ingest/stackIo";
+import { parseTurtleSubset } from "../../src/ingest/turtleLoader";
+import { buildDefaultOntologyStack } from "../../src/ingest/ontologyCatalog";
 
 describe("ingest bounds, validation, and URI sanitization (TC-10)", () => {
   it("parses a valid JSON-IR document via parseJsonIr and jsonIrLoader", () => {
@@ -205,5 +208,65 @@ describe("ingest bounds, validation, and URI sanitization (TC-10)", () => {
       edges: [],
     });
     expect(parseJsonIr(badProperties).ok).toBe(false);
+  });
+
+  it("rejects deeply nested [ ... ] blank nodes, unterminated brackets, and excessive stack bundles safely", () => {
+    const deepNested = `@prefix ex: <https://example.org/ex/> .\nex:root ex:p ${"[ ex:q ".repeat(10)}ex:leaf${" ]".repeat(10)} .\n`;
+    const defaultDepthRes = parseTurtleSubset(deepNested);
+    expect(defaultDepthRes.ok).toBe(false);
+    if (!defaultDepthRes.ok) {
+      expect(defaultDepthRes.error.toLowerCase()).toContain("depth");
+    }
+
+    const customDepthRes = parseTurtleSubset(
+      `@prefix ex: <https://example.org/ex/> .\nex:root ex:p [ ex:q [ ex:r [ ex:s ex:leaf ] ] ] .`,
+      { maxBlankNodeDepth: 2 },
+    );
+    expect(customDepthRes.ok).toBe(false);
+
+    const malformedDeepBrackets = `@prefix ex: <https://example.org/ex/> .\nex:root ex:p ${"[ ".repeat(12)}${"] ".repeat(12)} .`;
+    expect(parseTurtleSubset(malformedDeepBrackets).ok).toBe(false);
+
+    const unterminatedBracket = `@prefix ex: <https://example.org/ex/> .\nex:root ex:p [ ex:q ex:leaf .`;
+    expect(parseTurtleSubset(unterminatedBracket).ok).toBe(false);
+
+    // Pre-check stack-1.0.0 bundle limits before composeStack
+    const defaultJson = saveStackToJson(buildDefaultOntologyStack());
+    const nodeCap = loadStackFromString(defaultJson, { maxNodes: 3 });
+    expect(nodeCap.ok).toBe(false);
+    if (!nodeCap.ok) {
+      expect(nodeCap.issues.map((i) => i.code)).toContain("NODE_LIMIT_EXCEEDED");
+    }
+
+    const edgeCap = loadStackFromString(defaultJson, { maxEdges: 2 });
+    expect(edgeCap.ok).toBe(false);
+    if (!edgeCap.ok) {
+      expect(edgeCap.issues.map((i) => i.code)).toContain("EDGE_LIMIT_EXCEEDED");
+    }
+  });
+
+  it("treats XSS payloads in SHACL [ ... ] messages and ogv:graphId as inert text", () => {
+    const ttl = `
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix shacl: <https://example.org/shacl/> .
+@prefix ogv: <https://ontology-graph-visualizer.local/ns#> .
+@prefix hosp: <https://example.org/hosp/> .
+
+shacl:XssShape a sh:NodeShape ;
+  ogv:tier 3 ;
+  ogv:graphId "<script>alert(1)</script>" ;
+  sh:property [
+    sh:path hosp:code ;
+    sh:message "<img src=x onerror=alert(1)>"
+  ] .
+`;
+    const parsed = parseTurtleSubset(ttl);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.nodes[0]?.graphId).toBe("<script>alert(1)</script>");
+      expect(parsed.value.nodes[0]?.constraints?.[0]).toContain(
+        "<img src=x onerror=alert(1)>",
+      );
+    }
   });
 });

@@ -139,9 +139,16 @@ export {
   saveStackToJson,
 } from "./ingest/stackIo";
 export type {
+  DumpStackOptions,
   OntologyStackBundle,
   StackDumpFormat,
 } from "./ingest/stackIo";
+export {
+  DEFAULT_MAX_BLANK_NODE_DEPTH,
+  OGV_NAMESPACE,
+  parseTurtleSubset,
+  turtleLoader,
+} from "./ingest/turtleLoader";
 
 export {
   DEFAULT_LAYOUT_CONFIG,

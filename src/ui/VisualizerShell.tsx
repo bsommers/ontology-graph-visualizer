@@ -257,6 +257,9 @@ export function VisualizerShell({
     startLinkPick,
     cancelLinkPick,
     applyEditorOp,
+    updateSourceDraft,
+    commitSourceDraft,
+    discardSourceDraft,
   } = useVisualizerStore(defaultDoc);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1199,6 +1202,7 @@ export function VisualizerShell({
                 linkPredicateDraft={state.linkPredicateDraft}
                 unlockUpperTiers={state.unlockUpperTiers}
                 validationWarnings={state.validationWarnings}
+                editorDraft={state.editorDraft}
                 onApplyOp={applyEditorOp}
                 onUndo={undo}
                 onRedo={redo}
@@ -1209,6 +1213,9 @@ export function VisualizerShell({
                 onSetLinkPredicateDraft={(predicate) =>
                   dispatch({ type: "SET_LINK_PREDICATE_DRAFT", predicate })
                 }
+                onUpdateSourceDraft={updateSourceDraft}
+                onCommitSourceDraft={commitSourceDraft}
+                onDiscardSourceDraft={discardSourceDraft}
                 onSelectNode={(nodeId) => {
                   selectNode(nodeId);
                   if (nodeId) {

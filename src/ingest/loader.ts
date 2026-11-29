@@ -11,6 +11,7 @@ export interface IngestLimits {
   readonly maxNodes: number;
   readonly maxEdges: number;
   readonly maxPayloadBytes: number;
+  readonly maxBlankNodeDepth?: number;
 }
 
 export const DEFAULT_INGEST_LIMITS: IngestLimits = {

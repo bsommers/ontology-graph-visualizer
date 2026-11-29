@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { WidgetContainer, useTheme, type TransformedData } from "lumagrid";
+import { DEFAULT_INGEST_LIMITS } from "../ingest/loader";
+import { dumpStack, loadStackFromString } from "../ingest/stackIo";
 import {
   previewDeleteNodeImpact,
   type EdgeMetadataValue,
@@ -19,7 +21,11 @@ import type {
   ValidationIssue,
 } from "../model/ontologyGraph";
 import type { OntologyStackState } from "../model/stackComposer";
-import type { EditorMode } from "./useVisualizerStore";
+import type {
+  EditorMode,
+  EditorSourceDraft,
+  SourceDraftFormat,
+} from "./useVisualizerStore";
 
 export interface EditorPanelProps {
   readonly stack: OntologyStackState;
@@ -31,6 +37,8 @@ export interface EditorPanelProps {
   readonly linkPredicateDraft: string;
   readonly unlockUpperTiers: boolean;
   readonly validationWarnings: readonly ValidationIssue[];
+  readonly editorDraft?: EditorSourceDraft | null;
+  readonly initialSubTab?: "node-edge" | "axioms" | "source";
   readonly onApplyOp: (
     op: EditorOp,
     label: string,
@@ -43,6 +51,13 @@ export interface EditorPanelProps {
   readonly onStartLinkPick: (sourceNodeId: string, predicate?: string) => void;
   readonly onCancelLinkPick: () => void;
   readonly onSetLinkPredicateDraft: (predicate: string) => void;
+  readonly onUpdateSourceDraft?: (draft: EditorSourceDraft) => void;
+  readonly onCommitSourceDraft?: (
+    stack: OntologyStackState,
+    format: SourceDraftFormat,
+    includeOgvMetadata?: boolean,
+  ) => void;
+  readonly onDiscardSourceDraft?: () => void;
   readonly onSelectNode: (nodeId: string | null) => void;
   readonly onError: (message: string) => void;
 }
@@ -130,6 +145,8 @@ export function EditorPanel({
   linkPredicateDraft,
   unlockUpperTiers,
   validationWarnings,
+  editorDraft,
+  initialSubTab,
   onApplyOp,
   onUndo,
   onRedo,
@@ -138,11 +155,48 @@ export function EditorPanel({
   onStartLinkPick,
   onCancelLinkPick,
   onSetLinkPredicateDraft,
+  onUpdateSourceDraft,
+  onCommitSourceDraft,
+  onDiscardSourceDraft,
   onSelectNode,
   onError,
 }: EditorPanelProps) {
   const theme = useTheme();
-  const [subTab, setSubTab] = useState<"node-edge" | "axioms">("node-edge");
+  const [subTab, setSubTab] = useState<"node-edge" | "axioms" | "source">(
+    initialSubTab ?? "node-edge",
+  );
+
+  // Source draft helpers & refs (debounced live validation runs in event handlers only)
+  const isControlledDraft =
+    editorDraft !== undefined && onUpdateSourceDraft !== undefined;
+  const [uncontrolledDraft, setUncontrolledDraft] =
+    useState<EditorSourceDraft | null>(null);
+  const currentDraft = isControlledDraft ? editorDraft : uncontrolledDraft;
+  const [localSourceFormat, setLocalSourceFormat] =
+    useState<SourceDraftFormat>("stack-json");
+  const [localIncludeOgv, setLocalIncludeOgv] = useState(false);
+
+  const activeFormat: SourceDraftFormat =
+    currentDraft?.format ?? localSourceFormat;
+  const activeIncludeOgv =
+    currentDraft?.includeOgvMetadata ?? localIncludeOgv;
+  const activeSourceText =
+    currentDraft?.sourceText ??
+    (subTab === "source"
+      ? dumpStack(stack, activeFormat, { includeOgvMetadata: activeIncludeOgv })
+      : "");
+
+  const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourceGutterRef = useRef<HTMLPreElement | null>(null);
+  const validationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (validationTimerRef.current !== null) {
+        clearTimeout(validationTimerRef.current);
+      }
+    };
+  }, []);
 
   const selectedNode =
     selectedNodeId !== null
@@ -488,6 +542,188 @@ export function EditorPanel({
   const undoEntry = history.past[history.past.length - 1];
   const redoEntry = history.future[0];
 
+  const emitDraftUpdate = (nextDraft: EditorSourceDraft) => {
+    if (onUpdateSourceDraft) {
+      onUpdateSourceDraft(nextDraft);
+    } else {
+      setUncontrolledDraft(nextDraft);
+    }
+  };
+
+  const clearValidationTimer = () => {
+    if (validationTimerRef.current !== null) {
+      clearTimeout(validationTimerRef.current);
+      validationTimerRef.current = null;
+    }
+  };
+
+  const scheduleSourceValidation = (
+    nextText: string,
+    format: SourceDraftFormat,
+    includeOgvMetadata: boolean,
+  ) => {
+    clearValidationTimer();
+    validationTimerRef.current = setTimeout(() => {
+      validationTimerRef.current = null;
+      const res = loadStackFromString(nextText, DEFAULT_INGEST_LIMITS);
+      emitDraftUpdate({
+        format,
+        sourceText: nextText,
+        dirty: true,
+        issues: res.ok ? [] : res.issues,
+        parseError: res.ok ? null : res.error,
+        includeOgvMetadata,
+      });
+    }, 200);
+  };
+
+  const handleSourceTextChange = (nextText: string) => {
+    emitDraftUpdate({
+      format: activeFormat,
+      sourceText: nextText,
+      dirty: true,
+      issues: currentDraft?.issues ?? [],
+      parseError: currentDraft?.parseError ?? null,
+      includeOgvMetadata: activeIncludeOgv,
+    });
+    scheduleSourceValidation(nextText, activeFormat, activeIncludeOgv);
+  };
+
+  const handleFormatChange = (nextFormat: SourceDraftFormat) => {
+    clearValidationTimer();
+    setLocalSourceFormat(nextFormat);
+    const dumped = dumpStack(stack, nextFormat, {
+      includeOgvMetadata: activeIncludeOgv,
+    });
+    if (currentDraft && currentDraft.dirty) {
+      emitDraftUpdate({
+        format: nextFormat,
+        sourceText: dumped,
+        dirty: false,
+        issues: [],
+        parseError: null,
+        includeOgvMetadata: activeIncludeOgv,
+      });
+      return;
+    }
+    if (isControlledDraft) {
+      emitDraftUpdate({
+        format: nextFormat,
+        sourceText: dumped,
+        dirty: false,
+        issues: [],
+        parseError: null,
+        includeOgvMetadata: activeIncludeOgv,
+      });
+    } else {
+      setUncontrolledDraft(null);
+    }
+  };
+
+  const handleToggleIncludeOgv = (checked: boolean) => {
+    clearValidationTimer();
+    setLocalIncludeOgv(checked);
+    const dumped =
+      currentDraft?.dirty === true
+        ? activeSourceText
+        : dumpStack(stack, activeFormat, { includeOgvMetadata: checked });
+    emitDraftUpdate({
+      format: activeFormat,
+      sourceText: dumped,
+      dirty: currentDraft?.dirty ?? false,
+      issues: currentDraft?.issues ?? [],
+      parseError: currentDraft?.parseError ?? null,
+      includeOgvMetadata: checked,
+    });
+  };
+
+  const handleApplySource = () => {
+    clearValidationTimer();
+    const res = loadStackFromString(activeSourceText, DEFAULT_INGEST_LIMITS);
+    if (!res.ok) {
+      emitDraftUpdate({
+        format: activeFormat,
+        sourceText: activeSourceText,
+        dirty: true,
+        issues: res.issues,
+        parseError: res.error,
+        includeOgvMetadata: activeIncludeOgv,
+      });
+      onError(res.error);
+      return;
+    }
+    if (onCommitSourceDraft) {
+      onCommitSourceDraft(res.value, activeFormat, activeIncludeOgv);
+    }
+    if (!isControlledDraft) {
+      setUncontrolledDraft(null);
+    }
+  };
+
+  const handleRevertSource = () => {
+    clearValidationTimer();
+    if (onDiscardSourceDraft) {
+      onDiscardSourceDraft();
+    }
+    setUncontrolledDraft(null);
+  };
+
+  const handleFocusDiagnostic = (issueText: string, entityId?: string) => {
+    const textarea = sourceTextareaRef.current;
+    if (!textarea) return;
+    const text = activeSourceText;
+    let start = -1;
+    let end = -1;
+    const offsetMatch = /offset (\d+)/i.exec(issueText);
+    if (offsetMatch) {
+      const offset = Number(offsetMatch[1]);
+      if (Number.isFinite(offset) && offset >= 0 && offset <= text.length) {
+        start = offset;
+        end = Math.min(text.length, offset + 1);
+      }
+    }
+    if (start === -1 && entityId) {
+      const idx = text.indexOf(entityId);
+      if (idx !== -1) {
+        start = idx;
+        end = idx + entityId.length;
+      }
+    }
+    textarea.focus();
+    if (start >= 0) {
+      textarea.setSelectionRange(start, end);
+    }
+  };
+
+  const sourceByteLength =
+    subTab === "source" ? new TextEncoder().encode(activeSourceText).length : 0;
+  const sourceLineNumbers =
+    subTab === "source"
+      ? activeSourceText
+          .split("\n")
+          .map((_, idx) => String(idx + 1))
+          .join("\n")
+      : "";
+  const sourceDiagnostics: {
+    readonly key: string;
+    readonly label: string;
+    readonly entityId?: string;
+  }[] = [];
+  if (currentDraft?.parseError && currentDraft.issues.length === 0) {
+    sourceDiagnostics.push({
+      key: "parse-error",
+      label: currentDraft.parseError,
+    });
+  }
+  for (let i = 0; i < (currentDraft?.issues.length ?? 0); i += 1) {
+    const issue = currentDraft!.issues[i];
+    sourceDiagnostics.push({
+      key: `${issue.code}-${issue.entityId ?? i}`,
+      label: `${issue.code}: ${issue.message}`,
+      entityId: issue.entityId,
+    });
+  }
+
   return (
     <WidgetContainer
       data={summaryData}
@@ -626,7 +862,28 @@ export function EditorPanel({
                     : theme.text.primary,
               }}
             >
-              Axioms / SHACL ({validationWarnings.length})
+              Axioms ({validationWarnings.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="editor-tab-source"
+              aria-selected={subTab === "source"}
+              onClick={() => setSubTab("source")}
+              style={{
+                ...buttonStyle,
+                flex: 1,
+                background:
+                  subTab === "source"
+                    ? theme.colors.categorical[0]
+                    : "transparent",
+                color:
+                  subTab === "source"
+                    ? theme.text.inverse
+                    : theme.text.primary,
+              }}
+            >
+              {currentDraft?.dirty ? "Source*" : "Source"}
             </button>
           </div>
 
@@ -1410,7 +1667,7 @@ export function EditorPanel({
                 </div>
               </details>
             </div>
-          ) : (
+          ) : subTab === "axioms" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {/* Selected Node Constraints & Axioms */}
               {!selectedNode ? (
@@ -1575,6 +1832,247 @@ export function EditorPanel({
                     >
                       <strong>{issue.code}:</strong> {issue.message}
                     </div>
+                  ))
+                )}
+              </section>
+            </div>
+          ) : null}
+
+          {subTab === "source" && (
+            <div
+              data-testid="editor-source-pane"
+              style={{ display: "flex", flexDirection: "column", gap: "8px" }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  gap: "6px",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <label style={{ flex: 1, fontSize: "11px" }}>
+                  Format
+                  <select
+                    data-testid="source-format-select"
+                    aria-label="Source format"
+                    value={activeFormat}
+                    onChange={(e) =>
+                      handleFormatChange(e.target.value as SourceDraftFormat)
+                    }
+                    style={inputStyle}
+                  >
+                    <option value="stack-json">stack-json (Lossless Stack)</option>
+                    <option value="scene-ir">scene-ir (Scene Document)</option>
+                    <option value="turtle">turtle (.ttl RDF/OWL/SHACL)</option>
+                  </select>
+                </label>
+                {currentDraft?.dirty && (
+                  <span
+                    data-testid="source-dirty-badge"
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      padding: "2px 6px",
+                      borderRadius: "4px",
+                      background: theme.colors.categorical[1],
+                      color: theme.text.inverse,
+                      alignSelf: "flex-end",
+                    }}
+                  >
+                    Modified
+                  </span>
+                )}
+              </div>
+
+              {activeFormat === "turtle" && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      fontSize: "11px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="source-include-ogv-metadata"
+                      checked={activeIncludeOgv}
+                      onChange={(e) =>
+                        handleToggleIncludeOgv(e.target.checked)
+                      }
+                    />
+                    <span>Include OGV tier/graph metadata</span>
+                  </label>
+                  <div
+                    data-testid="turtle-lossiness-banner"
+                    role="note"
+                    style={{
+                      padding: "6px",
+                      borderRadius: "4px",
+                      border: `1px solid ${theme.colors.categorical[1]}`,
+                      fontSize: "11px",
+                      color: theme.text.secondary,
+                    }}
+                  >
+                    {activeIncludeOgv
+                      ? "OGV Turtle metadata (ogv:tier, ogv:graphId, ogv:nodeKind) is enabled to preserve tier & subgraph placement. Edge metadata, stack module grouping, and non-RDF graph IDs still require stack-json for 100% lossless round-trip."
+                      : "Strict RDF/OWL/SHACL Turtle export omits OGV tier/subgraph annotations, module grouping, and edge metadata; re-import infers tiers/graphs heuristically. Use stack-json for lossless edits or enable OGV metadata above."}
+                  </div>
+                </div>
+              )}
+
+              <div
+                data-testid="source-budget-meter"
+                style={{
+                  fontSize: "10px",
+                  color: theme.text.secondary,
+                  display: "flex",
+                  justifyContent: "space-between",
+                }}
+              >
+                <span>
+                  {sourceByteLength.toLocaleString()} /{" "}
+                  {DEFAULT_INGEST_LIMITS.maxPayloadBytes.toLocaleString()} B
+                </span>
+                <span>
+                  {document.nodes.length}/{DEFAULT_INGEST_LIMITS.maxNodes} nodes ·{" "}
+                  {document.edges.length}/{DEFAULT_INGEST_LIMITS.maxEdges} edges
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  border: `1px solid ${theme.surface.border}`,
+                  borderRadius: "4px",
+                  background: theme.surface.background,
+                  overflow: "hidden",
+                }}
+              >
+                <pre
+                  ref={sourceGutterRef}
+                  aria-hidden="true"
+                  style={{
+                    margin: 0,
+                    padding: "6px 4px",
+                    minWidth: "28px",
+                    maxHeight: "220px",
+                    overflow: "hidden",
+                    textAlign: "right",
+                    fontSize: "11px",
+                    lineHeight: "16px",
+                    fontFamily: "monospace",
+                    color: theme.text.secondary,
+                    borderRight: `1px solid ${theme.surface.border}`,
+                    userSelect: "none",
+                  }}
+                >
+                  {sourceLineNumbers}
+                </pre>
+                <textarea
+                  ref={sourceTextareaRef}
+                  data-testid="source-editor-textarea"
+                  aria-label="Ontology source text"
+                  spellCheck={false}
+                  rows={12}
+                  value={activeSourceText}
+                  onChange={(e) => handleSourceTextChange(e.target.value)}
+                  onScroll={() => {
+                    if (sourceGutterRef.current && sourceTextareaRef.current) {
+                      sourceGutterRef.current.scrollTop =
+                        sourceTextareaRef.current.scrollTop;
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    minHeight: "200px",
+                    maxHeight: "220px",
+                    padding: "6px",
+                    border: "none",
+                    outline: "none",
+                    resize: "vertical",
+                    background: "transparent",
+                    color: theme.text.primary,
+                    fontSize: "11px",
+                    lineHeight: "16px",
+                    fontFamily: "monospace",
+                    whiteSpace: "pre",
+                    overflowWrap: "normal",
+                    overflowX: "auto",
+                  }}
+                />
+              </div>
+
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button
+                  type="button"
+                  data-testid="source-apply-btn"
+                  onClick={handleApplySource}
+                  style={{
+                    ...buttonStyle,
+                    flex: 1,
+                    background: theme.colors.categorical[0],
+                    color: theme.text.inverse,
+                    borderColor: theme.colors.categorical[0],
+                  }}
+                >
+                  Apply to Scene
+                </button>
+                <button
+                  type="button"
+                  data-testid="source-revert-btn"
+                  onClick={handleRevertSource}
+                  style={buttonStyle}
+                >
+                  Revert
+                </button>
+              </div>
+
+              <section
+                data-testid="source-diagnostics-list"
+                style={{
+                  padding: "6px",
+                  borderRadius: "4px",
+                  border: `1px solid ${theme.surface.border}`,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: "11px" }}>
+                  Source Diagnostics ({sourceDiagnostics.length})
+                </div>
+                {sourceDiagnostics.length === 0 ? (
+                  <div style={{ fontSize: "11px", color: theme.text.secondary }}>
+                    Syntax &amp; bounds check ready.
+                  </div>
+                ) : (
+                  sourceDiagnostics.map((diag) => (
+                    <button
+                      key={diag.key}
+                      type="button"
+                      onClick={() =>
+                        handleFocusDiagnostic(diag.label, diag.entityId)
+                      }
+                      style={{
+                        ...buttonStyle,
+                        textAlign: "left",
+                        fontWeight: 400,
+                        fontSize: "11px",
+                        padding: "3px 6px",
+                      }}
+                    >
+                      {diag.label}
+                    </button>
                   ))
                 )}
               </section>

@@ -1,5 +1,6 @@
 import { useCallback, useReducer } from "react";
 import { buildDefaultOntologyStack } from "../ingest/ontologyCatalog";
+import { dumpStack } from "../ingest/stackIo";
 import type { CloudLayoutMode, PlaneShape, Vec3 } from "../layout/plateTreeLayout";
 import {
   applyEditorOp,
@@ -43,6 +44,17 @@ import type { BackdropMode } from "../scene/rendererAdapter";
 
 export type EditorMode = "select" | "pick-link-target";
 
+export type SourceDraftFormat = "stack-json" | "scene-ir" | "turtle";
+
+export interface EditorSourceDraft {
+  readonly format: SourceDraftFormat;
+  readonly sourceText: string;
+  readonly dirty: boolean;
+  readonly issues: readonly ValidationIssue[];
+  readonly parseError: string | null;
+  readonly includeOgvMetadata: boolean;
+}
+
 export interface VisualizerState {
   readonly stack: OntologyStackState;
   readonly document: OntologySceneDocument;
@@ -53,6 +65,7 @@ export interface VisualizerState {
   readonly linkPredicateDraft: string;
   readonly unlockUpperTiers: boolean;
   readonly validationWarnings: readonly ValidationIssue[];
+  readonly editorDraft: EditorSourceDraft | null;
   readonly orientation: TreeOrientation;
   readonly selectedNodeId: string | null;
   readonly hoveredNodeId: string | null;
@@ -151,6 +164,14 @@ export type VisualizerAction =
       readonly directed?: boolean;
     }
   | { readonly type: "CANCEL_LINK_PICK" }
+  | { readonly type: "UPDATE_SOURCE_DRAFT"; readonly draft: EditorSourceDraft }
+  | {
+      readonly type: "COMMIT_SOURCE_DRAFT";
+      readonly stack: OntologyStackState;
+      readonly format: SourceDraftFormat;
+      readonly includeOgvMetadata?: boolean;
+    }
+  | { readonly type: "DISCARD_SOURCE_DRAFT" }
   | { readonly type: "RESET_DEFAULT_STACK" }
   | { readonly type: "SET_ERROR"; readonly message: string | null }
   | { readonly type: "SET_CONTEXT_LOST"; readonly contextLost: boolean }
@@ -248,6 +269,8 @@ function applyStackUpdate(
     editorMode: linkOriginStillExists ? state.editorMode : "select",
     linkOriginNodeId: linkOriginStillExists ? state.linkOriginNodeId : null,
     validationWarnings: collectSceneWarnings(composed.document),
+    editorDraft:
+      state.editorDraft && !state.editorDraft.dirty ? null : state.editorDraft,
     selectedNodeId: nextSelectedNodeId,
     hoveredNodeId: opts.clearSelection ? null : state.hoveredNodeId,
     errorMessage: null,
@@ -276,6 +299,7 @@ export function createInitialVisualizerState(
     linkPredicateDraft: "rdfs:seeAlso",
     unlockUpperTiers: false,
     validationWarnings: collectSceneWarnings(document),
+    editorDraft: null,
     orientation: "tier4-roots",
     selectedNodeId: null,
     hoveredNodeId: null,
@@ -476,6 +500,8 @@ export function visualizerReducer(
         editorMode: "select",
         linkOriginNodeId: null,
         validationWarnings: collectSceneWarnings(action.document),
+        editorDraft:
+          state.editorDraft && !state.editorDraft.dirty ? null : state.editorDraft,
         selectedNodeId: null,
         hoveredNodeId: null,
         visibleGraphIds: "all",
@@ -692,6 +718,36 @@ export function visualizerReducer(
         ...state,
         editorMode: "select",
         linkOriginNodeId: null,
+      };
+    case "UPDATE_SOURCE_DRAFT":
+      return {
+        ...state,
+        editorDraft: action.draft,
+      };
+    case "COMMIT_SOURCE_DRAFT": {
+      const includeOgvMetadata = action.includeOgvMetadata ?? false;
+      const updated = applyStackUpdate(state, action.stack, {
+        clearSelection: false,
+        label: `Apply ${action.format} source`,
+      });
+      return {
+        ...updated,
+        editorDraft: {
+          format: action.format,
+          sourceText: dumpStack(action.stack, action.format, {
+            includeOgvMetadata,
+          }),
+          dirty: false,
+          issues: [],
+          parseError: null,
+          includeOgvMetadata,
+        },
+      };
+    }
+    case "DISCARD_SOURCE_DRAFT":
+      return {
+        ...state,
+        editorDraft: null,
       };
     case "RESET_DEFAULT_STACK":
       return applyStackUpdate(state, buildDefaultOntologyStack(), {
@@ -1006,6 +1062,30 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     dispatch({ type: "APPLY_EDITOR_TRANSACTION", ops, label });
   }, []);
 
+  const updateSourceDraft = useCallback((draft: EditorSourceDraft) => {
+    dispatch({ type: "UPDATE_SOURCE_DRAFT", draft });
+  }, []);
+
+  const commitSourceDraft = useCallback(
+    (
+      stack: OntologyStackState,
+      format: SourceDraftFormat,
+      includeOgvMetadata?: boolean,
+    ) => {
+      dispatch({
+        type: "COMMIT_SOURCE_DRAFT",
+        stack,
+        format,
+        includeOgvMetadata,
+      });
+    },
+    [],
+  );
+
+  const discardSourceDraft = useCallback(() => {
+    dispatch({ type: "DISCARD_SOURCE_DRAFT" });
+  }, []);
+
   return {
     state,
     dispatch,
@@ -1038,5 +1118,8 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     cancelLinkPick,
     applyEditorOp: applyOp,
     applyEditorTransaction: applyBatch,
+    updateSourceDraft,
+    commitSourceDraft,
+    discardSourceDraft,
   };
 }

@@ -19,9 +19,13 @@ import {
   type IngestLimits,
   type ParseResult,
 } from "./loader";
-import { parseTurtleSubset } from "./turtleLoader";
+import { parseTurtleSubset, OGV_NAMESPACE } from "./turtleLoader";
 
 export type StackDumpFormat = "stack-json" | "scene-ir" | "turtle" | "summary";
+
+export interface DumpStackOptions {
+  readonly includeOgvMetadata?: boolean;
+}
 
 export interface OntologyStackBundle {
   readonly schemaVersion: "stack-1.0.0";
@@ -35,6 +39,7 @@ const STANDARD_PREFIXES: Readonly<Record<string, string>> = {
   xsd: "http://www.w3.org/2001/XMLSchema#",
   sh: "http://www.w3.org/ns/shacl#",
   dcterms: "http://purl.org/dc/terms/",
+  ogv: OGV_NAMESPACE,
 };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -104,11 +109,27 @@ function sanitizeLocalName(value: string): string {
   return /^[A-Za-z_]/.test(cleaned) ? cleaned : `n_${cleaned}`;
 }
 
+function defaultPrefixForTier(tier: OntologyTier): string {
+  if (tier === 1) return "bfo";
+  if (tier === 2) return "cco";
+  if (tier === 3) return "hosp";
+  return "inst";
+}
+
+function resolveBoundLimit(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : fallback;
+}
+
 function toTurtleQName(
   rawId: string,
   defaultPrefix: string,
   usedPrefixes: Map<string, string>,
 ): string {
+  if (rawId.startsWith("_:")) {
+    return `_:${sanitizeLocalName(rawId.slice(2))}`;
+  }
   const colonIdx = rawId.indexOf(":");
   if (colonIdx > 0) {
     const prefix = sanitizeLocalName(rawId.slice(0, colonIdx));
@@ -134,15 +155,10 @@ function formatNodeAsTurtle(
   node: OntologyNode,
   outgoingEdges: readonly OntologyEdge[],
   usedPrefixes: Map<string, string>,
+  nodeTierMap: ReadonlyMap<string, OntologyTier>,
+  includeOgvMetadata: boolean,
 ): string {
-  const defaultPrefix =
-    node.tier === 1
-      ? "bfo"
-      : node.tier === 2
-        ? "cco"
-        : node.tier === 3
-          ? "hosp"
-          : "inst";
+  const defaultPrefix = defaultPrefixForTier(node.tier);
   const subj = toTurtleQName(node.id, defaultPrefix, usedPrefixes);
   const lines: string[] = [];
 
@@ -162,6 +178,15 @@ function formatNodeAsTurtle(
 
   toTurtleQName("rdfs:label", "rdfs", usedPrefixes);
   lines.push(`  rdfs:label "${escapeTurtleString(node.label)}"`);
+
+  if (includeOgvMetadata) {
+    toTurtleQName("ogv:tier", "ogv", usedPrefixes);
+    lines.push(`  ogv:tier ${node.tier}`);
+    lines.push(`  ogv:graphId "${escapeTurtleString(node.graphId)}"`);
+    if (node.kind) {
+      lines.push(`  ogv:nodeKind "${escapeTurtleString(node.kind)}"`);
+    }
+  }
 
   if (node.description) {
     toTurtleQName("rdfs:comment", "rdfs", usedPrefixes);
@@ -194,7 +219,9 @@ function formatNodeAsTurtle(
 
   for (const edge of outgoingEdges) {
     const pred = toTurtleQName(edge.predicate, "rel", usedPrefixes);
-    const targetPrefix = defaultPrefix;
+    const targetTier = nodeTierMap.get(edge.target);
+    const targetPrefix =
+      targetTier !== undefined ? defaultPrefixForTier(targetTier) : defaultPrefix;
     const obj = toTurtleQName(edge.target, targetPrefix, usedPrefixes);
     lines.push(`  ${pred} ${obj}`);
   }
@@ -261,10 +288,57 @@ export function loadStackFromString(
           issues: [],
         };
       }
+      const maxNodes = resolveBoundLimit(
+        limits?.maxNodes,
+        DEFAULT_INGEST_LIMITS.maxNodes,
+      );
+      const maxEdges = resolveBoundLimit(
+        limits?.maxEdges,
+        DEFAULT_INGEST_LIMITS.maxEdges,
+      );
+      const allModules = [
+        parsed.stack.tier1Foundation,
+        ...parsed.stack.tier2Middle,
+        ...parsed.stack.tier3Domains,
+        ...parsed.stack.tier4Graphs,
+      ];
+      const seenNodeIds = new Set<string>();
+      let rawEdgeCount = parsed.stack.crossLayerLinks.length;
+      if (rawEdgeCount > maxEdges) {
+        const msg = `Edge count ${rawEdgeCount} exceeds limit ${maxEdges}.`;
+        return {
+          ok: false,
+          error: msg,
+          issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+        };
+      }
+      for (const mod of allModules) {
+        for (const node of mod.nodes) {
+          seenNodeIds.add(node.id);
+          if (seenNodeIds.size > maxNodes) {
+            const msg = `Node count exceeds limit ${maxNodes}.`;
+            return {
+              ok: false,
+              error: msg,
+              issues: [{ code: "NODE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+            };
+          }
+        }
+        rawEdgeCount += mod.edges.length;
+        if (rawEdgeCount > maxEdges) {
+          const msg = `Edge count ${rawEdgeCount} exceeds limit ${maxEdges}.`;
+          return {
+            ok: false,
+            error: msg,
+            issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+          };
+        }
+      }
+
       const composed = composeStack(parsed.stack);
       const validation = validateSceneDocument(composed.document, {
-        maxNodes: limits?.maxNodes ?? DEFAULT_INGEST_LIMITS.maxNodes,
-        maxEdges: limits?.maxEdges ?? DEFAULT_INGEST_LIMITS.maxEdges,
+        maxNodes,
+        maxEdges,
       });
       if (!validation.ok) {
         return {
@@ -294,6 +368,7 @@ export function loadStackFromString(
 export function dumpStack(
   stack: OntologyStackState,
   format: StackDumpFormat,
+  options?: DumpStackOptions,
 ): string {
   if (format === "stack-json") {
     return saveStackToJson(stack);
@@ -334,7 +409,12 @@ export function dumpStack(
   }
 
   // format === "turtle"
+  const includeOgvMetadata = options?.includeOgvMetadata === true;
   const usedPrefixes = new Map<string, string>();
+  const nodeTierMap = new Map<string, OntologyTier>();
+  for (const node of doc.nodes) {
+    nodeTierMap.set(node.id, node.tier);
+  }
   const outgoingByNode = new Map<string, OntologyEdge[]>();
   for (const edge of doc.edges) {
     const list = outgoingByNode.get(edge.source);
@@ -346,7 +426,13 @@ export function dumpStack(
   }
 
   const blocks = doc.nodes.map((node) =>
-    formatNodeAsTurtle(node, outgoingByNode.get(node.id) ?? [], usedPrefixes),
+    formatNodeAsTurtle(
+      node,
+      outgoingByNode.get(node.id) ?? [],
+      usedPrefixes,
+      nodeTierMap,
+      includeOgvMetadata,
+    ),
   );
   const prefixLines = [...usedPrefixes.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))

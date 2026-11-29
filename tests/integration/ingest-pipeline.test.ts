@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runExportCli } from "../../scripts/export-ir";
 import { buildHospitalitySampleDocument } from "../../src/ingest/hospitalitySample";
 import { parseJsonIr } from "../../src/ingest/loader";
+import { buildDefaultOntologyStack } from "../../src/ingest/ontologyCatalog";
+import { dumpStack, loadStackFromString } from "../../src/ingest/stackIo";
 import { roundTripSceneDocument, serializeSceneDocument } from "../../src/ingest/exportIr";
 import { parseTurtleSubset, turtleLoader } from "../../src/ingest/turtleLoader";
 import { computeSceneLayout } from "../../src/layout/plateTreeLayout";
+import { composeStack } from "../../src/model/stackComposer";
 import { validateSceneDocument, type OntologyTier } from "../../src/model/ontologyGraph";
 
 interface FsModule {
@@ -303,5 +306,25 @@ describe("Turtle ingest & JSON-IR export round-trip pipeline (TC-13)", () => {
     if (!tooManyEdges.ok) {
       expect(tooManyEdges.issues.map((i) => i.code)).toContain("EDGE_LIMIT_EXCEEDED");
     }
+  });
+
+  it("preserves hospitality stack node count, tiers, and graphIds across opt-in OGV Turtle dump and load", () => {
+    const stack = buildDefaultOntologyStack();
+    const origDoc = composeStack(stack).document;
+    const ttlWithOgv = dumpStack(stack, "turtle", { includeOgvMetadata: true });
+    expect(ttlWithOgv).toContain("@prefix ogv:");
+
+    const reloaded = loadStackFromString(ttlWithOgv);
+    expect(reloaded.ok).toBe(true);
+    if (!reloaded.ok) return;
+
+    const roundTrippedDoc = composeStack(reloaded.value).document;
+    expect(roundTrippedDoc.nodes.length).toBe(origDoc.nodes.length);
+    expect(new Set(roundTrippedDoc.nodes.map((n) => n.tier))).toEqual(
+      new Set(origDoc.nodes.map((n) => n.tier)),
+    );
+    expect(new Set(roundTrippedDoc.graphs.map((g) => g.id))).toEqual(
+      new Set(origDoc.graphs.map((g) => g.id)),
+    );
   });
 });

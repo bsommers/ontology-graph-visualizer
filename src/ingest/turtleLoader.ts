@@ -54,7 +54,12 @@ type Token =
   | { readonly type: "boolean"; readonly value: boolean; readonly raw: string; readonly pos: number }
   | { readonly type: "dot"; readonly pos: number }
   | { readonly type: "semi"; readonly pos: number }
-  | { readonly type: "comma"; readonly pos: number };
+  | { readonly type: "comma"; readonly pos: number }
+  | { readonly type: "lbracket"; readonly pos: number }
+  | { readonly type: "rbracket"; readonly pos: number };
+
+export const OGV_NAMESPACE = "https://ontology-graph-visualizer.local/ns#";
+export const DEFAULT_MAX_BLANK_NODE_DEPTH = 8;
 
 const XSD_NS = "http://www.w3.org/2001/XMLSchema#";
 const RDF_TYPE_IRI = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -67,8 +72,22 @@ const OWL_NAMED_INDIVIDUAL_IRI = "http://www.w3.org/2002/07/owl#NamedIndividual"
 const OWL_OBJECT_PROP_IRI = "http://www.w3.org/2002/07/owl#ObjectProperty";
 const OWL_DATA_PROP_IRI = "http://www.w3.org/2002/07/owl#DatatypeProperty";
 const OWL_ONTOLOGY_IRI = "http://www.w3.org/2002/07/owl#Ontology";
+const OWL_RESTRICTION_IRI = "http://www.w3.org/2002/07/owl#Restriction";
+const OWL_ON_PROPERTY_IRI = "http://www.w3.org/2002/07/owl#onProperty";
+const OWL_SOME_VALUES_FROM_IRI = "http://www.w3.org/2002/07/owl#someValuesFrom";
+const OWL_ALL_VALUES_FROM_IRI = "http://www.w3.org/2002/07/owl#allValuesFrom";
+const OWL_HAS_VALUE_IRI = "http://www.w3.org/2002/07/owl#hasValue";
 const SH_NODE_SHAPE_IRI = "http://www.w3.org/ns/shacl#NodeShape";
 const SH_PROP_SHAPE_IRI = "http://www.w3.org/ns/shacl#PropertyShape";
+const SH_PROPERTY_IRI = "http://www.w3.org/ns/shacl#property";
+const SH_PATH_IRI = "http://www.w3.org/ns/shacl#path";
+const SH_MIN_COUNT_IRI = "http://www.w3.org/ns/shacl#minCount";
+const SH_MAX_COUNT_IRI = "http://www.w3.org/ns/shacl#maxCount";
+const SH_DATATYPE_IRI = "http://www.w3.org/ns/shacl#datatype";
+const SH_CLASS_IRI = "http://www.w3.org/ns/shacl#class";
+const SH_NODE_KIND_IRI = "http://www.w3.org/ns/shacl#nodeKind";
+const SH_PATTERN_IRI = "http://www.w3.org/ns/shacl#pattern";
+const SH_MESSAGE_IRI = "http://www.w3.org/ns/shacl#message";
 
 const CANONICAL_BY_IRI: Readonly<Record<string, string>> = {
   [RDF_TYPE_IRI]: "rdf:type",
@@ -81,8 +100,25 @@ const CANONICAL_BY_IRI: Readonly<Record<string, string>> = {
   [OWL_OBJECT_PROP_IRI]: "owl:ObjectProperty",
   [OWL_DATA_PROP_IRI]: "owl:DatatypeProperty",
   [OWL_ONTOLOGY_IRI]: "owl:Ontology",
+  [OWL_RESTRICTION_IRI]: "owl:Restriction",
+  [OWL_ON_PROPERTY_IRI]: "owl:onProperty",
+  [OWL_SOME_VALUES_FROM_IRI]: "owl:someValuesFrom",
+  [OWL_ALL_VALUES_FROM_IRI]: "owl:allValuesFrom",
+  [OWL_HAS_VALUE_IRI]: "owl:hasValue",
   [SH_NODE_SHAPE_IRI]: "sh:NodeShape",
   [SH_PROP_SHAPE_IRI]: "sh:PropertyShape",
+  [SH_PROPERTY_IRI]: "sh:property",
+  [SH_PATH_IRI]: "sh:path",
+  [SH_MIN_COUNT_IRI]: "sh:minCount",
+  [SH_MAX_COUNT_IRI]: "sh:maxCount",
+  [SH_DATATYPE_IRI]: "sh:datatype",
+  [SH_CLASS_IRI]: "sh:class",
+  [SH_NODE_KIND_IRI]: "sh:nodeKind",
+  [SH_PATTERN_IRI]: "sh:pattern",
+  [SH_MESSAGE_IRI]: "sh:message",
+  [`${OGV_NAMESPACE}tier`]: "ogv:tier",
+  [`${OGV_NAMESPACE}graphId`]: "ogv:graphId",
+  [`${OGV_NAMESPACE}nodeKind`]: "ogv:nodeKind",
 };
 
 const META_TYPE_IDS = new Set<string>([
@@ -93,8 +129,18 @@ const META_TYPE_IDS = new Set<string>([
   "owl:DatatypeProperty",
   "owl:AnnotationProperty",
   "owl:Ontology",
+  "owl:Restriction",
   "sh:NodeShape",
   "sh:PropertyShape",
+]);
+
+const VALID_NODE_KINDS = new Set<string>([
+  "class",
+  "property",
+  "shape",
+  "instance",
+  "event",
+  "subgraph",
 ]);
 
 const IOT_SEC_NAME_RE =
@@ -153,6 +199,7 @@ function resolveLimits(limits?: Partial<IngestLimits>): IngestLimits {
   const maxNodes = limits?.maxNodes;
   const maxEdges = limits?.maxEdges;
   const maxPayloadBytes = limits?.maxPayloadBytes;
+  const maxBlankNodeDepth = limits?.maxBlankNodeDepth;
 
   return {
     maxNodes:
@@ -169,6 +216,12 @@ function resolveLimits(limits?: Partial<IngestLimits>): IngestLimits {
       maxPayloadBytes >= 0
         ? Math.floor(maxPayloadBytes)
         : DEFAULT_INGEST_LIMITS.maxPayloadBytes,
+    maxBlankNodeDepth:
+      typeof maxBlankNodeDepth === "number" &&
+      Number.isFinite(maxBlankNodeDepth) &&
+      maxBlankNodeDepth >= 0
+        ? Math.floor(maxBlankNodeDepth)
+        : DEFAULT_MAX_BLANK_NODE_DEPTH,
   };
 }
 
@@ -184,7 +237,16 @@ function isWhitespace(ch: string): boolean {
 }
 
 function isDelimiter(ch: string): boolean {
-  return isWhitespace(ch) || ch === ";" || ch === "," || ch === "#" || ch === "<" || ch === '"';
+  return (
+    isWhitespace(ch) ||
+    ch === ";" ||
+    ch === "," ||
+    ch === "#" ||
+    ch === "<" ||
+    ch === '"' ||
+    ch === "[" ||
+    ch === "]"
+  );
 }
 
 function decodeEscape(raw: string, index: number): { readonly char: string; readonly nextIndex: number } {
@@ -380,7 +442,19 @@ function tokenizeTurtle(raw: string): Token[] {
       continue;
     }
 
-    if (ch === "(" || ch === ")" || ch === "[" || ch === "]") {
+    if (ch === "[") {
+      tokens.push({ type: "lbracket", pos: i });
+      i += 1;
+      continue;
+    }
+
+    if (ch === "]") {
+      tokens.push({ type: "rbracket", pos: i });
+      i += 1;
+      continue;
+    }
+
+    if (ch === "(" || ch === ")") {
       throw new Error(`Unsupported Turtle construct "${ch}" at offset ${i}.`);
     }
 
@@ -548,10 +622,26 @@ function coerceTypedLiteral(value: string, datatypeId: string, expandedUri?: str
 function parseStatements(
   tokens: readonly Token[],
   limits: IngestLimits,
-): { readonly triples: RawTriple[]; readonly error?: string; readonly issues?: readonly ValidationIssue[] } {
+): {
+  readonly triples: RawTriple[];
+  readonly anonymousBnodeIds: ReadonlySet<string>;
+  readonly error?: string;
+  readonly issues?: readonly ValidationIssue[];
+} {
   const prefixes = new Map<string, string>();
   const triples: RawTriple[] = [];
   const seenSubjects = new Set<string>();
+  const anonymousBnodeIds = new Set<string>();
+  const explicitBnodeIds = new Set<string>();
+  for (const token of tokens) {
+    if (token.type === "bnode") {
+      explicitBnodeIds.add(`_:${token.id}`);
+    }
+  }
+
+  const maxBlankNodeDepth =
+    limits.maxBlankNodeDepth ?? DEFAULT_MAX_BLANK_NODE_DEPTH;
+  let syntheticBnodeCounter = 0;
   let objectEdgeCount = 0;
   let cursor = 0;
 
@@ -560,6 +650,184 @@ function parseStatements(
     const tok = tokens[cursor];
     cursor += 1;
     return tok;
+  };
+
+  type LimitFailure = {
+    readonly error: string;
+    readonly issues: readonly ValidationIssue[];
+  };
+
+  const checkBounds = (): LimitFailure | null => {
+    if (seenSubjects.size > limits.maxNodes) {
+      const msg = `Node count exceeds limit ${limits.maxNodes}.`;
+      return {
+        error: msg,
+        issues: [{ code: "NODE_LIMIT_EXCEEDED", message: msg, entityId: "turtle-ontology" }],
+      };
+    }
+    if (objectEdgeCount > limits.maxEdges) {
+      const msg = `Edge count ${objectEdgeCount} exceeds limit ${limits.maxEdges}.`;
+      return {
+        error: msg,
+        issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: "turtle-ontology" }],
+      };
+    }
+    return null;
+  };
+
+  const allocateBlankNodeRef = (): TermRef => {
+    let bnodeId: string;
+    let localName: string;
+    do {
+      syntheticBnodeCounter += 1;
+      localName = `b${syntheticBnodeCounter}`;
+      bnodeId = `_:${localName}`;
+    } while (explicitBnodeIds.has(bnodeId));
+    anonymousBnodeIds.add(bnodeId);
+    seenSubjects.add(bnodeId);
+    return {
+      kind: "iri",
+      id: bnodeId,
+      prefix: "_",
+      localName,
+    };
+  };
+
+  const parseBlankNodeList = (
+    depth: number,
+  ): { readonly ref: TermRef; readonly limitError?: LimitFailure } => {
+    const openTok = consume();
+    if (depth + 1 > maxBlankNodeDepth) {
+      throw new Error(
+        `Blank node nesting depth exceeds limit ${maxBlankNodeDepth} at offset ${openTok.pos}.`,
+      );
+    }
+    const bnodeRef = allocateBlankNodeRef();
+    const initialBoundErr = checkBounds();
+    if (initialBoundErr) {
+      return { ref: bnodeRef, limitError: initialBoundErr };
+    }
+    if (peek()?.type === "rbracket") {
+      consume();
+      return { ref: bnodeRef };
+    }
+    const bodyLimitErr = parsePredicateObjectList(bnodeRef, "rbracket", depth + 1);
+    if (bodyLimitErr) {
+      return { ref: bnodeRef, limitError: bodyLimitErr };
+    }
+    const closeTok = peek();
+    if (!closeTok || closeTok.type !== "rbracket") {
+      throw new Error('Unterminated blank node property list "[ ... ]"; expected "]".');
+    }
+    consume();
+    return { ref: bnodeRef };
+  };
+
+  const parsePredicateObjectList = (
+    subject: TermRef,
+    terminator: "dot" | "rbracket",
+    depth: number,
+  ): LimitFailure | null => {
+    let parsedPredicates = 0;
+    while (cursor < tokens.length) {
+      const next = peek();
+      if (next?.type === terminator && parsedPredicates > 0) {
+        break;
+      }
+
+      const predTok = peek();
+      if (!predTok) {
+        throw new Error(`Unterminated statement for "${subject.id}".`);
+      }
+      let predicate: TermRef;
+      if (predTok.type === "keyword" && predTok.value === "a") {
+        consume();
+        predicate = {
+          kind: "iri",
+          id: "rdf:type",
+          uri: RDF_TYPE_IRI,
+          prefix: "rdf",
+          localName: "type",
+        };
+      } else if (predTok.type === "iri" || predTok.type === "qname") {
+        consume();
+        predicate = resolveTerm(predTok, prefixes);
+      } else {
+        throw new Error(`Expected predicate after "${subject.id}" at offset ${predTok.pos}.`);
+      }
+
+      // Object list (comma-separated)
+      while (cursor < tokens.length) {
+        const objTok = peek();
+        if (!objTok) {
+          throw new Error(`Expected object after "${predicate.id}".`);
+        }
+
+        let objectTerm: ObjectTerm;
+        if (objTok.type === "lbracket") {
+          const bnodeRes = parseBlankNodeList(depth);
+          if (bnodeRes.limitError) {
+            return bnodeRes.limitError;
+          }
+          objectTerm = bnodeRes.ref;
+        } else if (objTok.type === "iri" || objTok.type === "qname" || objTok.type === "bnode") {
+          consume();
+          objectTerm = resolveTerm(objTok, prefixes);
+        } else if (objTok.type === "string") {
+          consume();
+          let value: LiteralValue = objTok.value;
+          const modifier = peek();
+          if (modifier?.type === "lang") {
+            consume();
+          } else if (modifier?.type === "datatype") {
+            consume();
+            const dtTok = peek();
+            if (!dtTok || (dtTok.type !== "iri" && dtTok.type !== "qname")) {
+              throw new Error(`Expected datatype IRI after "^^" at offset ${dtTok?.pos ?? modifier.pos}.`);
+            }
+            consume();
+            const dtRef = resolveTerm(dtTok, prefixes);
+            value = coerceTypedLiteral(objTok.value, dtRef.id, dtRef.uri);
+          }
+          objectTerm = { kind: "literal", value, rawText: objTok.value };
+        } else if (objTok.type === "number") {
+          consume();
+          objectTerm = { kind: "literal", value: objTok.value, rawText: objTok.raw };
+        } else if (objTok.type === "boolean") {
+          consume();
+          objectTerm = { kind: "literal", value: objTok.value, rawText: objTok.raw };
+        } else {
+          throw new Error(`Expected object term at offset ${objTok.pos}.`);
+        }
+
+        triples.push({ subject, predicate, object: objectTerm });
+        parsedPredicates += 1;
+
+        if (objectTerm.kind === "iri" && !META_TYPE_IDS.has(objectTerm.id)) {
+          seenSubjects.add(objectTerm.id);
+          objectEdgeCount += 1;
+        }
+
+        const limitFailure = checkBounds();
+        if (limitFailure) {
+          return limitFailure;
+        }
+
+        if (peek()?.type === "comma") {
+          consume();
+          continue;
+        }
+        break;
+      }
+
+      if (peek()?.type === "semi") {
+        consume();
+        continue;
+      }
+      break;
+    }
+
+    return null;
   };
 
   while (cursor < tokens.length) {
@@ -610,118 +878,51 @@ function parseStatements(
     }
 
     // Subject
-    const subjTok = consume();
-    if (subjTok.type !== "iri" && subjTok.type !== "qname" && subjTok.type !== "bnode") {
-      throw new Error(`Expected subject IRI or prefixed name at offset ${subjTok.pos}.`);
-    }
-    const subject = resolveTerm(subjTok, prefixes);
-    seenSubjects.add(subject.id);
-
-    // Predicate-object list
-    let parsedPredicates = 0;
-    while (cursor < tokens.length) {
-      const next = peek();
-      if (next?.type === "dot" && parsedPredicates > 0) {
-        break;
-      }
-
-      const predTok = peek();
-      if (!predTok) {
-        throw new Error(`Unterminated statement for "${subject.id}".`);
-      }
-      let predicate: TermRef;
-      if (predTok.type === "keyword" && predTok.value === "a") {
-        consume();
-        predicate = {
-          kind: "iri",
-          id: "rdf:type",
-          uri: RDF_TYPE_IRI,
-          prefix: "rdf",
-          localName: "type",
+    let subject: TermRef;
+    let subjectFromBlankNodeList = false;
+    if (tok.type === "lbracket") {
+      const bnodeRes = parseBlankNodeList(0);
+      if (bnodeRes.limitError) {
+        return {
+          triples,
+          anonymousBnodeIds,
+          error: bnodeRes.limitError.error,
+          issues: bnodeRes.limitError.issues,
         };
-      } else if (predTok.type === "iri" || predTok.type === "qname") {
-        consume();
-        predicate = resolveTerm(predTok, prefixes);
-      } else {
-        throw new Error(`Expected predicate after "${subject.id}" at offset ${predTok.pos}.`);
       }
-
-      // Object list (comma-separated)
-      while (cursor < tokens.length) {
-        const objTok = peek();
-        if (!objTok) {
-          throw new Error(`Expected object after "${predicate.id}".`);
-        }
-
-        let objectTerm: ObjectTerm;
-        if (objTok.type === "iri" || objTok.type === "qname" || objTok.type === "bnode") {
-          consume();
-          objectTerm = resolveTerm(objTok, prefixes);
-        } else if (objTok.type === "string") {
-          consume();
-          let value: LiteralValue = objTok.value;
-          const modifier = peek();
-          if (modifier?.type === "lang") {
-            consume();
-          } else if (modifier?.type === "datatype") {
-            consume();
-            const dtTok = peek();
-            if (!dtTok || (dtTok.type !== "iri" && dtTok.type !== "qname")) {
-              throw new Error(`Expected datatype IRI after "^^" at offset ${dtTok?.pos ?? modifier.pos}.`);
-            }
-            consume();
-            const dtRef = resolveTerm(dtTok, prefixes);
-            value = coerceTypedLiteral(objTok.value, dtRef.id, dtRef.uri);
-          }
-          objectTerm = { kind: "literal", value, rawText: objTok.value };
-        } else if (objTok.type === "number") {
-          consume();
-          objectTerm = { kind: "literal", value: objTok.value, rawText: objTok.raw };
-        } else if (objTok.type === "boolean") {
-          consume();
-          objectTerm = { kind: "literal", value: objTok.value, rawText: objTok.raw };
-        } else {
-          throw new Error(`Expected object term at offset ${objTok.pos}.`);
-        }
-
-        triples.push({ subject, predicate, object: objectTerm });
-        parsedPredicates += 1;
-
-        if (objectTerm.kind === "iri" && !META_TYPE_IDS.has(objectTerm.id)) {
-          seenSubjects.add(objectTerm.id);
-          objectEdgeCount += 1;
-        }
-
-        // O(1) early bailout on huge node/edge counts
-        if (seenSubjects.size > limits.maxNodes) {
-          const msg = `Node count exceeds limit ${limits.maxNodes}.`;
-          return {
-            triples,
-            error: msg,
-            issues: [{ code: "NODE_LIMIT_EXCEEDED", message: msg, entityId: "turtle-ontology" }],
-          };
-        }
-        if (objectEdgeCount > limits.maxEdges) {
-          const msg = `Edge count ${objectEdgeCount} exceeds limit ${limits.maxEdges}.`;
-          return {
-            triples,
-            error: msg,
-            issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: "turtle-ontology" }],
-          };
-        }
-
-        if (peek()?.type === "comma") {
-          consume();
-          continue;
-        }
-        break;
+      subject = bnodeRes.ref;
+      subjectFromBlankNodeList = true;
+    } else {
+      const subjTok = consume();
+      if (subjTok.type !== "iri" && subjTok.type !== "qname" && subjTok.type !== "bnode") {
+        throw new Error(`Expected subject IRI or prefixed name at offset ${subjTok.pos}.`);
       }
-
-      if (peek()?.type === "semi") {
-        consume();
-        continue;
+      subject = resolveTerm(subjTok, prefixes);
+      seenSubjects.add(subject.id);
+      const subjBoundErr = checkBounds();
+      if (subjBoundErr) {
+        return {
+          triples,
+          anonymousBnodeIds,
+          error: subjBoundErr.error,
+          issues: subjBoundErr.issues,
+        };
       }
-      break;
+    }
+
+    if (subjectFromBlankNodeList && peek()?.type === "dot") {
+      consume();
+      continue;
+    }
+
+    const listLimitErr = parsePredicateObjectList(subject, "dot", 0);
+    if (listLimitErr) {
+      return {
+        triples,
+        anonymousBnodeIds,
+        error: listLimitErr.error,
+        issues: listLimitErr.issues,
+      };
     }
 
     const endTok = peek();
@@ -731,13 +932,16 @@ function parseStatements(
     consume();
   }
 
-  return { triples };
+  return { triples, anonymousBnodeIds };
 }
 
 interface MutableNodeAcc {
   readonly ref: TermRef;
   label?: string;
   description?: string;
+  explicitTier?: OntologyTier;
+  explicitGraphId?: string;
+  explicitKind?: NodeKind;
   readonly rdfTypes: Set<string>;
   hasSubClassOf: boolean;
   isOntologyHeader: boolean;
@@ -765,7 +969,14 @@ function getOrCreateAcc(map: Map<string, MutableNodeAcc>, ref: TermRef): Mutable
   return created;
 }
 
-function inferTierAndGraph(acc: MutableNodeAcc): {
+function defaultGraphIdForTier(tier: OntologyTier): string {
+  if (tier === 1) return "bfo-core";
+  if (tier === 2) return "cco-bridge";
+  if (tier === 3) return "hosp-domain";
+  return "instance-kg";
+}
+
+function inferHeuristicTierAndGraph(acc: MutableNodeAcc): {
   readonly tier: OntologyTier;
   readonly graphId: string;
   readonly kind: NodeKind;
@@ -832,6 +1043,121 @@ function inferTierAndGraph(acc: MutableNodeAcc): {
     graphId: "instance-kg",
     kind: "instance",
   };
+}
+
+function inferTierAndGraph(acc: MutableNodeAcc): {
+  readonly tier: OntologyTier;
+  readonly graphId: string;
+  readonly kind: NodeKind;
+} {
+  const inferred = inferHeuristicTierAndGraph(acc);
+  const tier = acc.explicitTier ?? inferred.tier;
+  const graphId =
+    acc.explicitGraphId ??
+    (acc.explicitTier !== undefined ? defaultGraphIdForTier(tier) : inferred.graphId);
+  const kind = acc.explicitKind ?? inferred.kind;
+  return { tier, graphId, kind };
+}
+
+const SHACL_FIELD_ORDER: Readonly<Record<string, number>> = {
+  "sh:path": 0,
+  "sh:minCount": 1,
+  "sh:maxCount": 2,
+  "sh:datatype": 3,
+  "sh:class": 4,
+  "sh:nodeKind": 5,
+  "sh:pattern": 6,
+  "sh:message": 99,
+};
+
+function formatObjectForConstraint(
+  obj: ObjectTerm,
+  anonTriplesBySubject: ReadonlyMap<string, readonly RawTriple[]>,
+  depth: number,
+): string {
+  if (obj.kind === "literal") {
+    return typeof obj.value === "string"
+      ? `"${obj.value}"`
+      : String(obj.value);
+  }
+  const nested = anonTriplesBySubject.get(obj.id);
+  if (nested && depth < 4) {
+    const nestedParts = nested.map(
+      (t) =>
+        `${t.predicate.id} ${formatObjectForConstraint(t.object, anonTriplesBySubject, depth + 1)}`,
+    );
+    return `[${nestedParts.join("; ")}]`;
+  }
+  return obj.id;
+}
+
+function formatBlankNodeConstraint(
+  predId: string,
+  bnodeTriples: readonly RawTriple[],
+  anonTriplesBySubject: ReadonlyMap<string, readonly RawTriple[]>,
+): string | null {
+  if (predId === "sh:property") {
+    const ordered = [...bnodeTriples].sort((a, b) => {
+      const ra = SHACL_FIELD_ORDER[a.predicate.id] ?? 50;
+      const rb = SHACL_FIELD_ORDER[b.predicate.id] ?? 50;
+      return ra !== rb ? ra - rb : 0;
+    });
+    const parts = ordered.map(
+      (t) =>
+        `${t.predicate.id} ${formatObjectForConstraint(t.object, anonTriplesBySubject, 0)}`,
+    );
+    return `sh:property [${parts.join("; ")}]`;
+  }
+
+  const isRestriction = bnodeTriples.some(
+    (t) =>
+      (t.predicate.id === "rdf:type" &&
+        t.object.kind === "iri" &&
+        t.object.id === "owl:Restriction") ||
+      t.predicate.id === "owl:onProperty",
+  );
+  if (isRestriction) {
+    const parts = bnodeTriples
+      .filter(
+        (t) =>
+          !(
+            t.predicate.id === "rdf:type" &&
+            t.object.kind === "iri" &&
+            t.object.id === "owl:Restriction"
+          ),
+      )
+      .map(
+        (t) =>
+          `${t.predicate.id} ${formatObjectForConstraint(t.object, anonTriplesBySubject, 0)}`,
+      );
+    return `${predId} owl:Restriction(${parts.join("; ")})`;
+  }
+
+  return null;
+}
+
+function markReachableAnonBnodes(
+  rootId: string,
+  anonTriplesBySubject: ReadonlyMap<string, readonly RawTriple[]>,
+  consumedAnonBnodes: Set<string>,
+): void {
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const currentId = stack.pop()!;
+    if (consumedAnonBnodes.has(currentId)) {
+      continue;
+    }
+    consumedAnonBnodes.add(currentId);
+    const list = anonTriplesBySubject.get(currentId);
+    if (!list) {
+      continue;
+    }
+    for (const triple of list) {
+      if (triple.object.kind === "iri" && anonTriplesBySubject.has(triple.object.id)) {
+        stack.push(triple.object.id);
+      }
+    }
+  }
 }
 
 function appendProperty(
@@ -904,7 +1230,40 @@ export function parseTurtleSubset(
     return failTurtle("Turtle payload contains no RDF statements.");
   }
 
+  const anonTriplesBySubject = new Map<string, RawTriple[]>();
+  for (const triple of parseRes.triples) {
+    if (parseRes.anonymousBnodeIds.has(triple.subject.id)) {
+      const list = anonTriplesBySubject.get(triple.subject.id);
+      if (list) {
+        list.push(triple);
+      } else {
+        anonTriplesBySubject.set(triple.subject.id, [triple]);
+      }
+    }
+  }
+
   const nodeAccMap = new Map<string, MutableNodeAcc>();
+  const consumedAnonBnodes = new Set<string>();
+  for (const triple of parseRes.triples) {
+    if (parseRes.anonymousBnodeIds.has(triple.subject.id)) {
+      continue;
+    }
+    if (triple.object.kind !== "iri" || !parseRes.anonymousBnodeIds.has(triple.object.id)) {
+      continue;
+    }
+    const bnodeTriples = anonTriplesBySubject.get(triple.object.id) ?? [];
+    const formatted = formatBlankNodeConstraint(
+      triple.predicate.id,
+      bnodeTriples,
+      anonTriplesBySubject,
+    );
+    if (formatted !== null) {
+      markReachableAnonBnodes(triple.object.id, anonTriplesBySubject, consumedAnonBnodes);
+      const subjAcc = getOrCreateAcc(nodeAccMap, triple.subject);
+      subjAcc.constraints.push(formatted);
+    }
+  }
+
   const edgeCandidates: {
     readonly source: string;
     readonly target: string;
@@ -914,11 +1273,39 @@ export function parseTurtleSubset(
   let ontologyTitle: string | undefined;
 
   for (const triple of parseRes.triples) {
+    if (consumedAnonBnodes.has(triple.subject.id)) {
+      continue;
+    }
     const subjAcc = getOrCreateAcc(nodeAccMap, triple.subject);
     const predId = triple.predicate.id;
 
     if (triple.object.kind === "literal") {
-      if (predId === "rdfs:label") {
+      if (predId === "ogv:tier") {
+        const parsedTier =
+          typeof triple.object.value === "number"
+            ? triple.object.value
+            : Number(triple.object.value);
+        if (
+          Number.isInteger(parsedTier) &&
+          (parsedTier === 1 || parsedTier === 2 || parsedTier === 3 || parsedTier === 4)
+        ) {
+          subjAcc.explicitTier = parsedTier;
+        }
+      } else if (predId === "ogv:graphId") {
+        if (typeof triple.object.value === "string") {
+          const trimmed = triple.object.value.trim();
+          if (trimmed.length > 0) {
+            subjAcc.explicitGraphId = trimmed;
+          }
+        }
+      } else if (predId === "ogv:nodeKind") {
+        if (
+          typeof triple.object.value === "string" &&
+          VALID_NODE_KINDS.has(triple.object.value)
+        ) {
+          subjAcc.explicitKind = triple.object.value as NodeKind;
+        }
+      } else if (predId === "rdfs:label") {
         if (subjAcc.label === undefined) {
           subjAcc.label = String(triple.object.value);
         }
@@ -938,6 +1325,13 @@ export function parseTurtleSubset(
     }
 
     const objRef = triple.object;
+    if (consumedAnonBnodes.has(objRef.id)) {
+      if (predId === "rdfs:subClassOf") {
+        subjAcc.hasSubClassOf = true;
+      }
+      continue;
+    }
+
     if (predId === "rdf:type") {
       subjAcc.rdfTypes.add(objRef.id);
       if (objRef.id === "owl:Ontology") {
@@ -973,7 +1367,9 @@ export function parseTurtleSubset(
       continue;
     }
     const { tier, graphId, kind } = inferTierAndGraph(acc);
-    usedGraphTiers.set(graphId, tier);
+    if (!usedGraphTiers.has(graphId)) {
+      usedGraphTiers.set(graphId, tier);
+    }
 
     const hasProps = Object.keys(acc.properties).length > 0;
     nodes.push({
