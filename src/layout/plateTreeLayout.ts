@@ -6,6 +6,9 @@ import type {
   OntologyTier,
   TreeOrientation,
 } from "../model/ontologyGraph";
+import type { NodeOffsetXZ } from "../model/stackComposer";
+
+export type { NodeOffsetXZ };
 
 export type PlaneShape = "rectangular" | "lenticular";
 export type CloudLayoutMode = "grid" | "force" | "gravity";
@@ -33,6 +36,7 @@ export interface LayoutConfig {
   readonly planeShape?: PlaneShape;
   readonly layoutMode?: CloudLayoutMode;
   readonly planeThickness?: number;
+  readonly manualOffsets?: Readonly<Record<string, NodeOffsetXZ>>;
 }
 
 export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
@@ -1240,7 +1244,8 @@ function applyVerticalThickness(
   }
 }
 
-function routeEdgeBezier(
+/** Routes a deterministic cubic Bézier edge between two positioned nodes. */
+export function routeEdgeBezier(
   id: string,
   source: PositionedNode,
   target: PositionedNode,
@@ -1450,6 +1455,28 @@ export function computeSceneLayout(
   }
   if (effectiveThickness > 0) {
     applyVerticalThickness(platesRecord, nodes, planeShape, effectiveThickness, seed);
+  }
+
+  if (config?.manualOffsets) {
+    for (const [nodeId, offset] of Object.entries(config.manualOffsets)) {
+      const existing = nodes[nodeId];
+      if (!existing) {
+        continue;
+      }
+      const dx = clamp(sanitizeFinite(offset.dx, 0), -10_000, 10_000);
+      const dz = clamp(sanitizeFinite(offset.dz, 0), -10_000, 10_000);
+      if (dx === 0 && dz === 0) {
+        continue;
+      }
+      nodes[nodeId] = {
+        ...existing,
+        position: {
+          x: normalizeZero(existing.position.x + dx),
+          y: existing.position.y,
+          z: normalizeZero(existing.position.z + dz),
+        },
+      };
+    }
   }
 
   const plates = platesRecord as Readonly<Record<OntologyTier, PlateGeometry>>;

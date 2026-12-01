@@ -467,5 +467,87 @@ describe("plateTreeLayout", () => {
       expect(hubDistToCluster).toBeLessThan(maxLeafDistToCluster);
       expect(hubDistToPlateCenter).toBeLessThan(maxLeafDistToPlateCenter);
     });
+
+    it("applies manualOffsets exclusively along XZ while preserving Y, updating routed edges and bounds", () => {
+      const doc = buildMultiSubgraphDoc();
+      const base = computeSceneLayout(doc, {
+        orientation: "tier4-roots",
+        planeShape: "lenticular",
+        planeThickness: 24,
+        seed: 77,
+      });
+
+      const emptyOffsets = computeSceneLayout(doc, {
+        orientation: "tier4-roots",
+        planeShape: "lenticular",
+        planeThickness: 24,
+        seed: 77,
+        manualOffsets: {},
+      });
+      expect(emptyOffsets).toEqual(base);
+
+      const movedId = doc.nodes[0].id;
+      const baseNode = base.nodes[movedId];
+      const moved = computeSceneLayout(doc, {
+        orientation: "tier4-roots",
+        planeShape: "lenticular",
+        planeThickness: 24,
+        seed: 77,
+        manualOffsets: {
+          [movedId]: { dx: 180, dz: -95 },
+          "non-existent-node": { dx: 500, dz: 500 },
+        },
+      });
+
+      expect(moved.nodes[movedId].position.x).toBeCloseTo(baseNode.position.x + 180, 6);
+      expect(moved.nodes[movedId].position.y).toBe(baseNode.position.y);
+      expect(moved.nodes[movedId].position.z).toBeCloseTo(baseNode.position.z - 95, 6);
+
+      // Incident edges reflect updated controlPoints[0]/[3]
+      for (const edge of moved.edges) {
+        if (edge.source === movedId) {
+          expect(edge.controlPoints[0]).toEqual(moved.nodes[movedId].position);
+        }
+        if (edge.target === movedId) {
+          expect(edge.controlPoints[3]).toEqual(moved.nodes[movedId].position);
+        }
+      }
+
+      // Bounds expand to enclose moved node
+      expect(moved.bounds.max.x).toBeGreaterThanOrEqual(
+        moved.nodes[movedId].position.x + moved.nodes[movedId].radius - 1e-6,
+      );
+      expect(moved.bounds.min.z).toBeLessThanOrEqual(
+        moved.nodes[movedId].position.z - moved.nodes[movedId].radius + 1e-6,
+      );
+
+      // NaN / Infinity offsets sanitize to 0
+      const nanSanitized = computeSceneLayout(doc, {
+        orientation: "tier4-roots",
+        planeShape: "lenticular",
+        planeThickness: 24,
+        seed: 77,
+        manualOffsets: { [movedId]: { dx: Number.NaN, dz: Number.POSITIVE_INFINITY } },
+      });
+      expect(nanSanitized).toEqual(base);
+
+      // Crown <-> Roots flip preserves XZ offsets and keeps plate-local thickness offset Y invariant
+      const crownMoved = computeSceneLayout(doc, {
+        orientation: "tier4-crown",
+        planeShape: "lenticular",
+        planeThickness: 24,
+        seed: 77,
+        manualOffsets: { [movedId]: { dx: 180, dz: -95 } },
+      });
+      expect(crownMoved.nodes[movedId].position.x).toBe(moved.nodes[movedId].position.x);
+      expect(crownMoved.nodes[movedId].position.z).toBe(moved.nodes[movedId].position.z);
+      expect(crownMoved.plates[baseNode.tier].y).toBe(-moved.plates[baseNode.tier].y);
+      expect(
+        crownMoved.nodes[movedId].position.y - crownMoved.plates[baseNode.tier].y,
+      ).toBeCloseTo(
+        moved.nodes[movedId].position.y - moved.plates[baseNode.tier].y,
+        6,
+      );
+    });
   });
 });

@@ -1056,4 +1056,192 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
     expect(renderer.getMetrics().activeGeometries).toBe(0);
     expect(renderer.getMetrics().activeMaterials).toBe(0);
   });
+
+  it("supports zero-allocation XZ plate-constrained drag, hit-volume updates, pointercancel revert, and flip+reload stress", () => {
+    const doc = buildHospitalitySampleDocument();
+    const layout = computeSceneLayout(doc, { orientation: "tier4-roots", seed: 42 });
+    const harness = createMockBackendHarness();
+    const dragStarts: string[] = [];
+    const dragMoves: Array<{ nodeId: string; dx: number; dz: number }> = [];
+    const dragEnds: Array<{ nodeId: string; dx: number; dz: number }> = [];
+    const selects: Array<string | null> = [];
+
+    const renderer = new OntologySceneRenderer({
+      backendFactory: harness.factory,
+    });
+    expect(
+      renderer.mount({
+        container: createMockContainer(800, 600),
+        theme: DEFAULT_DARK_RENDERER_THEME,
+        callbacks: {
+          onSelectNode: (id) => selects.push(id),
+          onNodeDragStart: (id) => dragStarts.push(id),
+          onNodeDragMove: (nodeId, off) => dragMoves.push({ nodeId, ...off }),
+          onNodeDragEnd: (nodeId, off) => dragEnds.push({ nodeId, ...off }),
+        },
+      }),
+    ).toBe(true);
+
+    renderer.setDocument(doc, layout);
+    renderer.applyCameraPreset("top-plate");
+    renderer.setPointerToolMode("move-xz");
+
+    const edgeWithNode = doc.edges[0];
+    const targetNodeId = edgeWithNode.source;
+    const posBefore = renderer.getNodeWorldPosition(targetNodeId)!;
+    const baselineMetrics = renderer.getMetrics();
+    const camera = harness.getLastCamera()!;
+    camera.updateMatrixWorld(true);
+
+    const projectToClient = (pt: { x: number; y: number; z: number }) => {
+      const ndc = new THREE.Vector3(pt.x, pt.y, pt.z).project(camera);
+      return {
+        x: (ndc.x * 0.5 + 0.5) * 800,
+        y: (-ndc.y * 0.5 + 0.5) * 600,
+      };
+    };
+
+    const startScreen = projectToClient(posBefore);
+    // Short click (<4px) in move-xz selects node instead of starting drag
+    harness.canvas.dispatch("pointerdown", {
+      pointerId: 1,
+      button: 0,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
+    });
+    harness.canvas.dispatch("pointerup", {
+      pointerId: 1,
+      button: 0,
+      clientX: startScreen.x + 1,
+      clientY: startScreen.y + 1,
+    });
+    expect(selects).toEqual([targetNodeId]);
+    expect(dragStarts).toEqual([]);
+
+    // 20-step drag moves node strictly in XZ with 0 geometry/material allocations
+    harness.canvas.dispatch("pointerdown", {
+      pointerId: 2,
+      button: 0,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
+    });
+    for (let step = 1; step <= 20; step += 1) {
+      harness.canvas.dispatch("pointermove", {
+        pointerId: 2,
+        button: 0,
+        clientX: startScreen.x + step * 3,
+        clientY: startScreen.y + step * 2,
+      });
+    }
+    const endScreenX = startScreen.x + 60;
+    const endScreenY = startScreen.y + 40;
+    harness.canvas.dispatch("pointerup", {
+      pointerId: 2,
+      button: 0,
+      clientX: endScreenX,
+      clientY: endScreenY,
+    });
+
+    expect(dragStarts).toEqual([targetNodeId]);
+    expect(dragMoves.length).toBeGreaterThan(0);
+    expect(dragEnds).toHaveLength(1);
+    expect(dragEnds[0].nodeId).toBe(targetNodeId);
+    expect(Math.hypot(dragEnds[0].dx, dragEnds[0].dz)).toBeGreaterThan(1);
+
+    const posAfter = renderer.getNodeWorldPosition(targetNodeId)!;
+    expect(posAfter.y).toBe(posBefore.y);
+    expect(posAfter.x).toBeCloseTo(posBefore.x + dragEnds[0].dx, 4);
+    expect(posAfter.z).toBeCloseTo(posBefore.z + dragEnds[0].dz, 4);
+
+    // Zero allocations during live drag
+    const metricsAfterDrag = renderer.getMetrics();
+    expect(metricsAfterDrag.activeGeometries).toBe(baselineMetrics.activeGeometries);
+    expect(metricsAfterDrag.activeMaterials).toBe(baselineMetrics.activeMaterials);
+
+    // Incident edge endpoints moved synchronously
+    const scene = harness.getLastScene()!;
+    let checkedIncidentEdge = false;
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Line && obj.userData.edgeId === edgeWithNode.id) {
+        const posAttr = obj.geometry.getAttribute("position") as THREE.BufferAttribute;
+        expect(posAttr.getX(0)).toBeCloseTo(posAfter.x, 3);
+        expect(posAttr.getY(0)).toBeCloseTo(posAfter.y, 3);
+        expect(posAttr.getZ(0)).toBeCloseTo(posAfter.z, 3);
+        checkedIncidentEdge = true;
+      }
+    });
+    expect(checkedIncidentEdge).toBe(true);
+
+    // Updated InstancedMesh bounding volumes still allow picking at new screen point
+    const movedScreen = projectToClient(posAfter);
+    const repick = renderer.pickAtScreenPoint(movedScreen.x, movedScreen.y);
+    expect(repick.kind).toBe("node");
+    if (repick.kind === "node") {
+      expect(repick.nodeId).toBe(targetNodeId);
+    }
+
+    // pointercancel reverts live drag without calling onNodeDragEnd
+    const preCancelPos = renderer.getNodeWorldPosition(targetNodeId)!;
+    harness.canvas.dispatch("pointerdown", {
+      pointerId: 3,
+      button: 0,
+      clientX: movedScreen.x,
+      clientY: movedScreen.y,
+    });
+    harness.canvas.dispatch("pointermove", {
+      pointerId: 3,
+      button: 0,
+      clientX: movedScreen.x + 40,
+      clientY: movedScreen.y + 40,
+    });
+    harness.canvas.dispatch("pointercancel", {
+      pointerId: 3,
+      button: 0,
+      clientX: movedScreen.x + 40,
+      clientY: movedScreen.y + 40,
+    });
+    expect(dragEnds).toHaveLength(1);
+    const postCancelPos = renderer.getNodeWorldPosition(targetNodeId)!;
+    expect(postCancelPos.x).toBeCloseTo(preCancelPos.x, 4);
+    expect(postCancelPos.y).toBe(preCancelPos.y);
+    expect(postCancelPos.z).toBeCloseTo(preCancelPos.z, 4);
+
+    // Empty-space drag in move-xz falls back to orbit camera rotation cleanly
+    const poseBeforeEmpty = renderer.getCameraController().getPose();
+    harness.canvas.dispatch("pointerdown", {
+      pointerId: 4,
+      button: 0,
+      clientX: 4,
+      clientY: 4,
+    });
+    harness.canvas.dispatch("pointermove", {
+      pointerId: 4,
+      button: 0,
+      clientX: 34,
+      clientY: 24,
+    });
+    harness.canvas.dispatch("pointerup", {
+      pointerId: 4,
+      button: 0,
+      clientX: 34,
+      clientY: 24,
+    });
+    expect(renderer.getCameraController().getPose()).not.toEqual(poseBeforeEmpty);
+
+    // 20x interleaved Crown <-> Roots flips & setDocument with manualOffsets leak 0 resources
+    const movedLayout = computeSceneLayout(doc, {
+      orientation: "tier4-roots",
+      seed: 42,
+      manualOffsets: { [targetNodeId]: { dx: dragEnds[0].dx, dz: dragEnds[0].dz } },
+    });
+    for (let i = 0; i < 20; i += 1) {
+      renderer.setOrientation(i % 2 === 0 ? "tier4-crown" : "tier4-roots", true);
+      renderer.setDocument(doc, movedLayout);
+      assertAllSceneValuesFinite(harness.getLastScene()!);
+    }
+
+    renderer.dispose();
+    expect(renderer.getMetrics().activeGeometries).toBe(0);
+    expect(renderer.getMetrics().activeMaterials).toBe(0);
+  });
 });

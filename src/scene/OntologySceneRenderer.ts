@@ -4,6 +4,7 @@ import {
   computePlateElevations,
   computeSceneLayout,
   interpolatePlateElevations,
+  routeEdgeBezier,
   type LayoutConfig,
   type PlateGeometry,
   type RoutedEdge,
@@ -33,6 +34,7 @@ import {
 } from "./cameraContract";
 import type {
   BackdropMode,
+  PointerToolMode,
   RendererAdapter,
   RendererCallbacks,
   RendererMetrics,
@@ -218,6 +220,7 @@ interface NodeRenderEntry {
   readonly node: OntologyNode;
   readonly kind: NodeKind;
   readonly radius: number;
+  currentScale: number;
   readonly basePos: Vec3;
   readonly currentPos: { x: number; y: number; z: number };
   readonly mesh: THREE.InstancedMesh;
@@ -241,7 +244,7 @@ interface EdgeGlowMaterialGroup {
 
 interface EdgeRenderEntry {
   readonly edge: OntologyEdge;
-  readonly routed: RoutedEdge;
+  routed: RoutedEdge;
   readonly sourceTier: OntologyTier;
   readonly targetTier: OntologyTier;
   readonly line: THREE.Line;
@@ -272,12 +275,20 @@ interface FlipTransitionState {
 interface PointerInteractionState {
   readonly pointerId: number;
   readonly button: number;
-  readonly mode: "rotate" | "pan" | "tilt" | "none";
+  readonly mode: "rotate" | "pan" | "tilt" | "drag-node" | "none";
   readonly downX: number;
   readonly downY: number;
   lastX: number;
   lastY: number;
   isDragging: boolean;
+  readonly dragNodeId?: string;
+  readonly dragPlaneY?: number;
+  readonly dragStartWorldX?: number;
+  readonly dragStartWorldZ?: number;
+  readonly dragGrabOffsetX?: number;
+  readonly dragGrabOffsetZ?: number;
+  dragDeltaX?: number;
+  dragDeltaZ?: number;
 }
 
 interface ListenerRegistration {
@@ -788,10 +799,14 @@ export class OntologySceneRenderer implements RendererAdapter {
   private nodeLookupByMesh = new Map<THREE.Object3D, readonly string[]>();
   private nodeEntryMap = new Map<string, NodeRenderEntry>();
   private edgeEntries: EdgeRenderEntry[] = [];
+  private incidentEdgesByNode = new Map<string, EdgeRenderEntry[]>();
   private edgeMaterials: Record<EdgeRelationKind, EdgeMaterialGroup> | null = null;
   private edgeGlowMaterials: Record<EdgeRelationKind, EdgeGlowMaterialGroup> | null = null;
   private labelTextureCache = new Map<string, EntityLabelTextureResult>();
 
+  private pointerToolMode: PointerToolMode = "orbit";
+  private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly dragIntersectPt = new THREE.Vector3();
   private activePointer: PointerInteractionState | null = null;
   private lastHoveredNodeId: string | null = null;
 
@@ -1401,6 +1416,22 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.renderFrame();
   }
 
+  setPointerToolMode(mode: PointerToolMode): void {
+    this.pointerToolMode = mode;
+  }
+
+  getNodeWorldPosition(nodeId: string): Vec3 | null {
+    const entry = this.nodeEntryMap.get(nodeId);
+    if (!entry) {
+      return null;
+    }
+    return {
+      x: entry.currentPos.x,
+      y: entry.currentPos.y,
+      z: entry.currentPos.z,
+    };
+  }
+
   getMetrics(): RendererMetrics {
     return {
       activeGeometries: this.trackedGeometries.size + this.backdropGeometries.size,
@@ -1497,6 +1528,7 @@ export class OntologySceneRenderer implements RendererAdapter {
     this.nodeLookupByMesh.clear();
     this.nodeEntryMap.clear();
     this.edgeEntries = [];
+    this.incidentEdgesByNode.clear();
     this.edgeMaterials = null;
     this.edgeGlowMaterials = null;
     this.labelTextureCache.clear();
@@ -1705,6 +1737,7 @@ export class OntologySceneRenderer implements RendererAdapter {
           node,
           kind,
           radius: positioned.radius,
+          currentScale: positioned.radius,
           basePos: positioned.position,
           currentPos: {
             x: positioned.position.x,
@@ -1804,6 +1837,19 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.contentGroup.add(entry.line);
       this.contentGroup.add(entry.glowMesh);
       this.edgeEntries.push(entry);
+
+      const registerIncidentEdge = (nodeId: string) => {
+        const list = this.incidentEdgesByNode.get(nodeId);
+        if (list) {
+          list.push(entry);
+        } else {
+          this.incidentEdgesByNode.set(nodeId, [entry]);
+        }
+      };
+      registerIncidentEdge(routed.source);
+      if (routed.target !== routed.source) {
+        registerIncidentEdge(routed.target);
+      }
     }
 
     if (this.theme.showNodeLabels ?? true) {
@@ -2328,6 +2374,7 @@ export class OntologySceneRenderer implements RendererAdapter {
     for (const entry of this.nodeEntryMap.values()) {
       const visible = this.isNodeVisible(entry.node);
       if (!visible) {
+        entry.currentScale = 0;
         this.tempPos.set(entry.currentPos.x, entry.currentPos.y, entry.currentPos.z);
         this.tempScale.set(0, 0, 0);
         this.tempMatrix.compose(this.tempPos, this.tempQuat, this.tempScale);
@@ -2350,6 +2397,7 @@ export class OntologySceneRenderer implements RendererAdapter {
       } else if (isRelated) {
         scaleFactor = entry.radius * 1.15;
       }
+      entry.currentScale = scaleFactor;
 
       this.tempPos.set(entry.currentPos.x, entry.currentPos.y, entry.currentPos.z);
       this.tempScale.set(scaleFactor, scaleFactor, scaleFactor);
@@ -2476,18 +2524,129 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.currentElevations[3],
       this.currentElevations[4],
     );
+    let minX = this.currentLayout.bounds.min.x;
+    let maxX = this.currentLayout.bounds.max.x;
+    let minZ = this.currentLayout.bounds.min.z;
+    let maxZ = this.currentLayout.bounds.max.z;
+    for (const entry of this.nodeEntryMap.values()) {
+      const { currentPos, radius } = entry;
+      if (currentPos.x - radius < minX) minX = currentPos.x - radius;
+      if (currentPos.x + radius > maxX) maxX = currentPos.x + radius;
+      if (currentPos.z - radius < minZ) minZ = currentPos.z - radius;
+      if (currentPos.z + radius > maxZ) maxZ = currentPos.z + radius;
+    }
     return {
       min: {
-        x: this.currentLayout.bounds.min.x,
+        x: minX,
         y: Math.min(minY - 10, this.currentLayout.bounds.min.y),
-        z: this.currentLayout.bounds.min.z,
+        z: minZ,
       },
       max: {
-        x: this.currentLayout.bounds.max.x,
+        x: maxX,
         y: Math.max(maxY + 10, this.currentLayout.bounds.max.y),
-        z: this.currentLayout.bounds.max.z,
+        z: maxZ,
       },
     };
+  }
+
+  private projectScreenToHorizontalPlane(
+    clientX: number,
+    clientY: number,
+    planeY: number,
+  ): { readonly x: number; readonly z: number } | null {
+    if (this.isDisposed) {
+      return null;
+    }
+    const rect = this.getViewportRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return null;
+    }
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.syncThreeCamera();
+    this.raycaster.setFromCamera(this.ndcVec.set(ndcX, ndcY), this.camera);
+    this.dragPlane.set(this.tubeFallbackUp, -planeY);
+    const hit = this.raycaster.ray.intersectPlane(this.dragPlane, this.dragIntersectPt);
+    if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.z)) {
+      return null;
+    }
+    return { x: hit.x, z: hit.z };
+  }
+
+  private applyNodeDragPositionInPlace(
+    nodeId: string,
+    nextX: number,
+    nextZ: number,
+  ): void {
+    if (!this.currentLayout) {
+      return;
+    }
+    const entry = this.nodeEntryMap.get(nodeId);
+    if (!entry) {
+      return;
+    }
+    entry.currentPos.x = nextX;
+    entry.currentPos.z = nextZ;
+
+    if (this.isNodeVisible(entry.node)) {
+      const s = entry.currentScale > 0 ? entry.currentScale : entry.radius;
+      this.tempPos.set(nextX, entry.currentPos.y, nextZ);
+      this.tempScale.set(s, s, s);
+      this.tempMatrix.compose(this.tempPos, this.tempQuat, this.tempScale);
+      entry.mesh.setMatrixAt(entry.instanceId, this.tempMatrix);
+      entry.mesh.instanceMatrix.needsUpdate = true;
+      entry.mesh.computeBoundingBox();
+      entry.mesh.computeBoundingSphere();
+
+      if (entry.labelSprite) {
+        entry.labelSprite.position.set(
+          nextX,
+          entry.currentPos.y + s + NODE_LABEL_OFFSET_Y,
+          nextZ,
+        );
+      }
+    }
+
+    const incidentEdges = this.incidentEdgesByNode.get(nodeId);
+    if (incidentEdges) {
+      for (const edgeEntry of incidentEdges) {
+        const srcEntry = this.nodeEntryMap.get(edgeEntry.routed.source);
+        const dstEntry = this.nodeEntryMap.get(edgeEntry.routed.target);
+        if (!srcEntry || !dstEntry) {
+          continue;
+        }
+        edgeEntry.routed = routeEdgeBezier(
+          edgeEntry.routed.id,
+          {
+            id: srcEntry.node.id,
+            tier: srcEntry.node.tier,
+            graphId: srcEntry.node.graphId,
+            position: {
+              x: srcEntry.currentPos.x,
+              y: srcEntry.basePos.y,
+              z: srcEntry.currentPos.z,
+            },
+            radius: srcEntry.radius,
+          },
+          {
+            id: dstEntry.node.id,
+            tier: dstEntry.node.tier,
+            graphId: dstEntry.node.graphId,
+            position: {
+              x: dstEntry.currentPos.x,
+              y: dstEntry.basePos.y,
+              z: dstEntry.currentPos.z,
+            },
+            radius: dstEntry.radius,
+          },
+        );
+        this.sampleEdgeGeometry(
+          edgeEntry,
+          this.currentLayout.plates,
+          this.currentElevations,
+        );
+      }
+    }
   }
 
   private syncThreeCamera(): void {
@@ -2616,12 +2775,41 @@ export class OntologySceneRenderer implements RendererAdapter {
         return;
       }
       let mode: PointerInteractionState["mode"] = "none";
+      let dragNodeId: string | undefined;
+      let dragPlaneY: number | undefined;
+      let dragStartWorldX: number | undefined;
+      let dragStartWorldZ: number | undefined;
+      let dragGrabOffsetX: number | undefined;
+      let dragGrabOffsetZ: number | undefined;
+
       if (ptr.button === 1 || ptr.button === 2 || (ptr.button === 0 && ptr.shiftKey)) {
         mode = "pan";
       } else if (ptr.button === 0 && ptr.altKey) {
         mode = "tilt";
       } else if (ptr.button === 0) {
-        mode = "rotate";
+        if (this.pointerToolMode === "move-xz") {
+          const hit = this.pickAtScreenPoint(ptr.clientX, ptr.clientY);
+          if (hit.kind === "node") {
+            const entry = this.nodeEntryMap.get(hit.nodeId);
+            if (entry) {
+              const planeHit = this.projectScreenToHorizontalPlane(
+                ptr.clientX,
+                ptr.clientY,
+                entry.currentPos.y,
+              );
+              mode = "drag-node";
+              dragNodeId = entry.node.id;
+              dragPlaneY = entry.currentPos.y;
+              dragStartWorldX = entry.currentPos.x;
+              dragStartWorldZ = entry.currentPos.z;
+              dragGrabOffsetX = planeHit ? entry.currentPos.x - planeHit.x : 0;
+              dragGrabOffsetZ = planeHit ? entry.currentPos.z - planeHit.z : 0;
+            }
+          }
+        }
+        if (mode === "none") {
+          mode = "rotate";
+        }
       }
 
       this.activePointer = {
@@ -2633,6 +2821,14 @@ export class OntologySceneRenderer implements RendererAdapter {
         lastX: ptr.clientX,
         lastY: ptr.clientY,
         isDragging: false,
+        dragNodeId,
+        dragPlaneY,
+        dragStartWorldX,
+        dragStartWorldZ,
+        dragGrabOffsetX,
+        dragGrabOffsetZ,
+        dragDeltaX: 0,
+        dragDeltaZ: 0,
       };
 
       try {
@@ -2665,6 +2861,9 @@ export class OntologySceneRenderer implements RendererAdapter {
           )
         ) {
           this.activePointer.isDragging = true;
+          if (this.activePointer.mode === "drag-node" && this.activePointer.dragNodeId) {
+            this.callbacks.onNodeDragStart?.(this.activePointer.dragNodeId);
+          }
         }
 
         if (this.activePointer.isDragging) {
@@ -2683,6 +2882,41 @@ export class OntologySceneRenderer implements RendererAdapter {
               this.cameraController.tilt(dx * 0.006);
               this.renderFrame();
               break;
+            case "drag-node": {
+              const nodeId = this.activePointer.dragNodeId;
+              const planeY = this.activePointer.dragPlaneY;
+              const startX = this.activePointer.dragStartWorldX;
+              const startZ = this.activePointer.dragStartWorldZ;
+              if (
+                nodeId !== undefined &&
+                planeY !== undefined &&
+                startX !== undefined &&
+                startZ !== undefined
+              ) {
+                const planeHit = this.projectScreenToHorizontalPlane(
+                  ptr.clientX,
+                  ptr.clientY,
+                  planeY,
+                );
+                if (planeHit) {
+                  const rawX = planeHit.x + (this.activePointer.dragGrabOffsetX ?? 0);
+                  const rawZ = planeHit.z + (this.activePointer.dragGrabOffsetZ ?? 0);
+                  const nextX = Math.max(-10_000, Math.min(10_000, rawX));
+                  const nextZ = Math.max(-10_000, Math.min(10_000, rawZ));
+                  const offsetDx = nextX - startX;
+                  const offsetDz = nextZ - startZ;
+                  this.activePointer.dragDeltaX = offsetDx;
+                  this.activePointer.dragDeltaZ = offsetDz;
+                  this.applyNodeDragPositionInPlace(nodeId, nextX, nextZ);
+                  this.renderFrame();
+                  this.callbacks.onNodeDragMove?.(nodeId, {
+                    dx: offsetDx,
+                    dz: offsetDz,
+                  });
+                }
+              }
+              break;
+            }
             case "none":
               break;
           }
@@ -2712,6 +2946,40 @@ export class OntologySceneRenderer implements RendererAdapter {
         target.releasePointerCapture?.(ptr.pointerId);
       } catch {
         // Ignore release errors for synthetic events.
+      }
+
+      if (interaction.mode === "drag-node" && interaction.dragNodeId) {
+        const isClickGesture =
+          allowClick &&
+          !interaction.isDragging &&
+          isPointerClick(
+            interaction.downX,
+            interaction.downY,
+            ptr.clientX,
+            ptr.clientY,
+            CLICK_DRAG_THRESHOLD_PX,
+          );
+        if (isClickGesture) {
+          this.callbacks.onSelectNode?.(interaction.dragNodeId);
+        } else if (interaction.isDragging && allowClick) {
+          this.callbacks.onNodeDragEnd?.(interaction.dragNodeId, {
+            dx: interaction.dragDeltaX ?? 0,
+            dz: interaction.dragDeltaZ ?? 0,
+          });
+        } else if (
+          interaction.isDragging &&
+          !allowClick &&
+          interaction.dragStartWorldX !== undefined &&
+          interaction.dragStartWorldZ !== undefined
+        ) {
+          this.applyNodeDragPositionInPlace(
+            interaction.dragNodeId,
+            interaction.dragStartWorldX,
+            interaction.dragStartWorldZ,
+          );
+          this.renderFrame();
+        }
+        return;
       }
 
       if (

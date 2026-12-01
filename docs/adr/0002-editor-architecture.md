@@ -57,5 +57,5 @@ This ADR governs interactive client-side authoring, validation, undo/redo, and l
 2. **Tier 1–2 Guardrails:** Gate Tier 1–2 (`BFO` / `Middle`) node/subgraph mutations behind an explicit `"Unlock Upper Tiers (T1–T2)"` toggle (`unlockUpperTiers`, default `false`); default new-node creation to Tier 3–4 (Tier 4 default).
 3. **Node Deletion Policy:** Show lightweight inline confirmation with `previewDeleteNodeImpact` edge count (`"Delete <label> + K incident edge(s)?"`) before cascading when `K > 0`.
 4. **`StackManagerPanel` Consolidation:** Keep `"Create KG"`, `"Add Node"`, and `"Link Nodes"` forms in `Stack & KGs`, wired through `editorCommands` and the shared `EditorHistoryState` Undo/Redo stack.
-5. **Phase 3 Scope:** XZ-only plate-constrained 3D node dragging is deferred behind Phase 1–2 sign-off.
+5. **Phase 3 Scope:** XZ-only plate-constrained 3D node dragging was initially deferred behind Phase 1–2 sign-off and was subsequently authorized and implemented after Phase 1–2 verification (`manualOffsets` + `move-xz` pointer tool mode).
 6. **Persistent Draft Storage:** In-memory `VisualizerState` only (survives tab switches and `webglcontextlost`; clears on browser refresh; zero `localStorage` usage).

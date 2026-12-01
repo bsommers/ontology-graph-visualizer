@@ -58,6 +58,8 @@ export interface EditorPanelProps {
     includeOgvMetadata?: boolean,
   ) => void;
   readonly onDiscardSourceDraft?: () => void;
+  readonly onSetEditorMode?: (mode: EditorMode) => void;
+  readonly onResetNodeOffsets?: (nodeId?: string) => void;
   readonly onSelectNode: (nodeId: string | null) => void;
   readonly onError: (message: string) => void;
 }
@@ -158,6 +160,8 @@ export function EditorPanel({
   onUpdateSourceDraft,
   onCommitSourceDraft,
   onDiscardSourceDraft,
+  onSetEditorMode,
+  onResetNodeOffsets,
   onSelectNode,
   onError,
 }: EditorPanelProps) {
@@ -814,6 +818,50 @@ export function EditorPanel({
                 ? "Upper Tiers (T1–T2): Unlocked"
                 : "Unlock Upper Tiers (T1–T2)"}
             </button>
+
+            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+              <button
+                type="button"
+                data-testid="editor-toggle-move-xz"
+                aria-pressed={editorMode === "move-xz"}
+                onClick={() =>
+                  onSetEditorMode?.(
+                    editorMode === "move-xz" ? "select" : "move-xz",
+                  )
+                }
+                style={{
+                  ...buttonStyle,
+                  flex: 1,
+                  borderColor:
+                    editorMode === "move-xz"
+                      ? theme.colors.categorical[1]
+                      : theme.surface.border,
+                  background:
+                    editorMode === "move-xz"
+                      ? theme.colors.categorical[1]
+                      : "transparent",
+                  color:
+                    editorMode === "move-xz"
+                      ? theme.text.inverse
+                      : theme.text.primary,
+                  textAlign: "left",
+                }}
+              >
+                {editorMode === "move-xz"
+                  ? "Move Nodes (XZ): Active"
+                  : "Move Nodes (XZ)"}
+              </button>
+              {Object.keys(stack.manualOffsets ?? {}).length > 0 && (
+                <button
+                  type="button"
+                  data-testid="reset-node-offsets-btn"
+                  onClick={() => onResetNodeOffsets?.()}
+                  style={buttonStyle}
+                >
+                  Reset XZ ({Object.keys(stack.manualOffsets ?? {}).length})
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Sub-tabs */}

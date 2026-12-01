@@ -260,6 +260,8 @@ export function VisualizerShell({
     updateSourceDraft,
     commitSourceDraft,
     discardSourceDraft,
+    setEditorMode,
+    resetNodeOffsets,
   } = useVisualizerStore(defaultDoc);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -309,6 +311,7 @@ export function VisualizerShell({
         planeShape: state.planeShape,
         layoutMode: state.layoutMode,
         planeThickness: effectiveThickness,
+        manualOffsets: state.stack.manualOffsets,
       }),
     [
       state.document,
@@ -317,6 +320,7 @@ export function VisualizerShell({
       state.planeShape,
       state.layoutMode,
       effectiveThickness,
+      state.stack.manualOffsets,
     ],
   );
   const layoutBounds = activeLayout.bounds;
@@ -347,6 +351,13 @@ export function VisualizerShell({
           setError(null);
         },
         onError: (message) => setError(message),
+        onNodeDragEnd: (nodeId, offset) =>
+          dispatch({
+            type: "COMMIT_NODE_OFFSET",
+            nodeId,
+            dx: offset.dx,
+            dz: offset.dz,
+          }),
       },
     });
 
@@ -403,6 +414,7 @@ export function VisualizerShell({
       planeShape: state.planeShape,
       layoutMode: state.layoutMode,
       planeThickness: effectiveThickness,
+      manualOffsets: state.stack.manualOffsets,
     });
     renderer.setDocument(state.document, sceneLayoutForDoc);
   }, [
@@ -411,7 +423,14 @@ export function VisualizerShell({
     state.layoutMode,
     effectiveThickness,
     state.reducedMotion,
+    state.stack.manualOffsets,
   ]);
+
+  useEffect(() => {
+    rendererRef.current?.setPointerToolMode?.(
+      state.editorMode === "move-xz" ? "move-xz" : "orbit",
+    );
+  }, [state.editorMode]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -571,7 +590,8 @@ export function VisualizerShell({
       <div
         data-testid="visualizer-shell"
         style={{
-          minHeight: "100vh",
+          height: "100vh",
+          overflow: "hidden",
           display: "flex",
           flexDirection: "column",
           background: activeTheme.surface.background,
@@ -999,6 +1019,22 @@ export function VisualizerShell({
               >
                 Redo
               </button>
+              <button
+                type="button"
+                data-testid="toggle-move-xz-mode"
+                aria-pressed={state.editorMode === "move-xz"}
+                onClick={() =>
+                  setEditorMode(state.editorMode === "move-xz" ? "select" : "move-xz")
+                }
+                title="Toggle XZ plate-constrained node drag mode"
+                style={toolbarToggleStyle(
+                  state.editorMode === "move-xz",
+                  activeTheme.colors.categorical[1],
+                  activeTheme,
+                )}
+              >
+                Move Nodes (XZ)
+              </button>
             </div>
 
             <label
@@ -1068,10 +1104,21 @@ export function VisualizerShell({
             gridTemplateColumns: "310px 1fr 340px",
             gap: "12px",
             padding: "12px",
-            minHeight: "540px",
+            minHeight: 0,
+            overflow: "hidden",
           }}
         >
-          <aside aria-label="Tier Analytics and Stack" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <aside
+            aria-label="Tier Analytics and Stack"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              minHeight: 0,
+              overflowY: "auto",
+              paddingRight: "2px",
+            }}
+          >
             <div role="tablist" aria-label="Left sidebar mode" style={{ display: "flex", gap: "6px" }}>
               <button
                 type="button"
@@ -1216,6 +1263,8 @@ export function VisualizerShell({
                 onUpdateSourceDraft={updateSourceDraft}
                 onCommitSourceDraft={commitSourceDraft}
                 onDiscardSourceDraft={discardSourceDraft}
+                onSetEditorMode={setEditorMode}
+                onResetNodeOffsets={resetNodeOffsets}
                 onSelectNode={(nodeId) => {
                   selectNode(nodeId);
                   if (nodeId) {
@@ -1231,7 +1280,7 @@ export function VisualizerShell({
             aria-label="3D Ontology Viewport"
             style={{
               position: "relative",
-              minHeight: "480px",
+              minHeight: 0,
               border: `1px solid ${activeTheme.surface.border}`,
               borderRadius: activeTheme.surface.borderRadius,
               overflow: "hidden",
@@ -1328,14 +1377,59 @@ export function VisualizerShell({
               </div>
             )}
 
+            {state.editorMode === "move-xz" && (
+              <div
+                data-testid="move-xz-banner"
+                role="status"
+                style={{
+                  position: "absolute",
+                  top: "12px",
+                  right: "12px",
+                  zIndex: 3,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  border: `1px solid ${activeTheme.colors.categorical[1]}`,
+                  background: activeTheme.surface.surface,
+                  color: activeTheme.text.primary,
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                <span>Drag any node along its tier XZ plane (Y locked)</span>
+                {Object.keys(state.stack.manualOffsets ?? {}).length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="toolbar-reset-node-offsets-btn"
+                    onClick={() => resetNodeOffsets()}
+                    style={toolbarToggleStyle(false, activeTheme.colors.categorical[1], activeTheme)}
+                  >
+                    Reset Positions
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditorMode("select")}
+                  style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
+                >
+                  Exit (Esc)
+                </button>
+              </div>
+            )}
+
             <div
               ref={viewportRef}
               data-testid="ontology-viewport"
-              style={{ width: "100%", height: "100%", minHeight: "480px" }}
+              style={{ width: "100%", height: "100%", minHeight: 0 }}
             />
           </section>
 
-          <aside aria-label="Node Inspector">
+          <aside
+            aria-label="Node Inspector"
+            style={{ minHeight: 0, overflowY: "auto" }}
+          >
             <NodeInspectorPanel
               document={state.document}
               selectedNodeId={state.selectedNodeId}

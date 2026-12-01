@@ -1,4 +1,4 @@
-import type { SceneLayoutResult } from "../layout/plateTreeLayout";
+import type { SceneLayoutResult, Vec3 } from "../layout/plateTreeLayout";
 import type {
   OntologySceneDocument,
   OntologyTier,
@@ -12,6 +12,8 @@ import type {
 } from "./cameraContract";
 
 export type BackdropMode = "solid" | "space" | "sky";
+
+export type PointerToolMode = "orbit" | "move-xz";
 
 export interface RendererThemeTokens {
   readonly mode: "dark" | "light" | "neon";
@@ -38,6 +40,15 @@ export interface RendererCallbacks {
   readonly onContextLost?: (reason: string) => void;
   readonly onContextRestored?: () => void;
   readonly onError?: (message: string) => void;
+  readonly onNodeDragStart?: (nodeId: string) => void;
+  readonly onNodeDragMove?: (
+    nodeId: string,
+    offset: { readonly dx: number; readonly dz: number },
+  ) => void;
+  readonly onNodeDragEnd?: (
+    nodeId: string,
+    offset: { readonly dx: number; readonly dz: number },
+  ) => void;
 }
 
 export interface RendererMountOptions {
@@ -69,6 +80,8 @@ export interface RendererAdapter {
   pickAtScreenPoint(clientX: number, clientY: number): HitResult;
   resize(width: number, height: number): void;
   render?(): void;
+  setPointerToolMode?(mode: PointerToolMode): void;
+  getNodeWorldPosition?(nodeId: string): Vec3 | null;
   getMetrics(): RendererMetrics;
   dispose(): void;
 }

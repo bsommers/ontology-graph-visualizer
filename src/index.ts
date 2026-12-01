@@ -45,6 +45,7 @@ export type {
   ComposedStackResult,
   CreateKnowledgeGraphInput,
   LinkStackNodesInput,
+  NodeOffsetXZ,
   OntologyLayerModule,
   OntologyStackState,
   StackMutationResult,
@@ -156,6 +157,7 @@ export {
   computePlateElevations,
   computeSceneLayout,
   interpolatePlateElevations,
+  routeEdgeBezier,
 } from "./layout/plateTreeLayout";
 export type {
   CloudLayoutMode,
@@ -187,6 +189,7 @@ export type {
 
 export type {
   BackdropMode,
+  PointerToolMode,
   RendererAdapter,
   RendererCallbacks,
   RendererMetrics,

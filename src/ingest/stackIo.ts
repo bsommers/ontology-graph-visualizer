@@ -9,6 +9,7 @@ import {
 import {
   composeStack,
   extractStackFromDocument,
+  type NodeOffsetXZ,
   type OntologyLayerModule,
   type OntologyStackState,
 } from "../model/stackComposer";
@@ -58,6 +59,44 @@ function isValidModuleShape(mod: unknown): mod is OntologyLayerModule {
   );
 }
 
+function isValidManualOffsetsShape(raw: unknown): boolean {
+  if (raw === undefined) {
+    return true;
+  }
+  if (!isPlainRecord(raw)) {
+    return false;
+  }
+  return Object.values(raw).every(
+    (entry) =>
+      isPlainRecord(entry) &&
+      typeof entry.dx === "number" &&
+      Number.isFinite(entry.dx) &&
+      typeof entry.dz === "number" &&
+      Number.isFinite(entry.dz),
+  );
+}
+
+function canonicalizeManualOffsets(
+  offsets: Readonly<Record<string, NodeOffsetXZ>> | undefined,
+): Readonly<Record<string, NodeOffsetXZ>> | undefined {
+  if (!offsets) {
+    return undefined;
+  }
+  const entries = Object.entries(offsets)
+    .filter(
+      ([, v]) =>
+        Number.isFinite(v.dx) &&
+        Number.isFinite(v.dz) &&
+        (v.dx !== 0 || v.dz !== 0),
+    )
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([id, v]): [string, NodeOffsetXZ] => [
+      id,
+      { dx: v.dx === 0 ? 0 : v.dx, dz: v.dz === 0 ? 0 : v.dz },
+    ]);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 function isValidStackShape(raw: unknown): raw is OntologyStackState {
   return (
     isPlainRecord(raw) &&
@@ -70,7 +109,8 @@ function isValidStackShape(raw: unknown): raw is OntologyStackState {
     raw.tier3Domains.every(isValidModuleShape) &&
     Array.isArray(raw.tier4Graphs) &&
     raw.tier4Graphs.every(isValidModuleShape) &&
-    Array.isArray(raw.crossLayerLinks)
+    Array.isArray(raw.crossLayerLinks) &&
+    isValidManualOffsetsShape(raw.manualOffsets)
   );
 }
 
@@ -231,6 +271,7 @@ function formatNodeAsTurtle(
 
 /** Serializes an OntologyStackState into a deterministic JSON stack bundle. */
 export function saveStackToJson(stack: OntologyStackState): string {
+  const manualOffsets = canonicalizeManualOffsets(stack.manualOffsets);
   const bundle: OntologyStackBundle = {
     schemaVersion: "stack-1.0.0",
     stack: {
@@ -241,6 +282,7 @@ export function saveStackToJson(stack: OntologyStackState): string {
       tier3Domains: stack.tier3Domains.map(canonicalizeModule),
       tier4Graphs: stack.tier4Graphs.map(canonicalizeModule),
       crossLayerLinks: [...stack.crossLayerLinks],
+      ...(manualOffsets ? { manualOffsets } : {}),
     },
   };
   return `${JSON.stringify(bundle, null, 2)}\n`;

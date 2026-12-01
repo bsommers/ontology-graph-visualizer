@@ -9,6 +9,7 @@ import { EditorPanel } from "../../src/ui/EditorPanel";
 import { NodeInspectorPanel } from "../../src/ui/NodeInspectorPanel";
 import {
   createInitialVisualizerState,
+  handleVisualizerKeyDown,
   visualizerReducer,
   type EditorSourceDraft,
 } from "../../src/ui/useVisualizerStore";
@@ -338,5 +339,75 @@ describe("Editor UI & Click-to-Link integration", () => {
     });
     state = visualizerReducer(state, { type: "DISCARD_SOURCE_DRAFT" });
     expect(state.editorDraft).toBeNull();
+  });
+
+  it("supports move-xz mode toggle, COMMIT_NODE_OFFSET with Undo/Redo, RESET_NODE_OFFSETS, and Escape exit", () => {
+    const doc = buildHospitalitySampleDocument();
+    let state = createInitialVisualizerState(doc);
+
+    state = visualizerReducer(state, { type: "SET_EDITOR_MODE", mode: "move-xz" });
+    expect(state.editorMode).toBe("move-xz");
+
+    state = visualizerReducer(state, {
+      type: "COMMIT_NODE_OFFSET",
+      nodeId: "Room_204",
+      dx: 35,
+      dz: -20,
+    });
+    // Preserves move-xz across consecutive drags and records manualOffsets in stack
+    expect(state.editorMode).toBe("move-xz");
+    expect(state.stack.manualOffsets).toEqual({ Room_204: { dx: 35, dz: -20 } });
+
+    const htmlWithOffset = renderToStaticMarkup(
+      <ThemeProvider theme={darkTheme}>
+        <EditorPanel
+          stack={state.stack}
+          document={state.document}
+          selectedNodeId={state.selectedNodeId}
+          history={state.history}
+          editorMode={state.editorMode}
+          linkOriginNodeId={state.linkOriginNodeId}
+          linkPredicateDraft={state.linkPredicateDraft}
+          unlockUpperTiers={state.unlockUpperTiers}
+          validationWarnings={state.validationWarnings}
+          onApplyOp={() => {}}
+          onUndo={() => {}}
+          onRedo={() => {}}
+          onBreakCoalesce={() => {}}
+          onToggleUnlockUpperTiers={() => {}}
+          onStartLinkPick={() => {}}
+          onCancelLinkPick={() => {}}
+          onSetLinkPredicateDraft={() => {}}
+          onSetEditorMode={() => {}}
+          onResetNodeOffsets={() => {}}
+          onSelectNode={() => {}}
+          onError={() => {}}
+        />
+      </ThemeProvider>,
+    );
+    expect(htmlWithOffset).toContain('data-testid="editor-toggle-move-xz"');
+    expect(htmlWithOffset).toContain('data-testid="reset-node-offsets-btn"');
+
+    // Escape exits move-xz before deselecting
+    state = visualizerReducer(state, { type: "SELECT_NODE", nodeId: "Room_204" });
+    const dispatched: Parameters<typeof visualizerReducer>[1][] = [];
+    const handledEsc = handleVisualizerKeyDown(
+      { key: "Escape" },
+      (action) => dispatched.push(action),
+      null,
+      { editorMode: state.editorMode },
+    );
+    expect(handledEsc).toBe(true);
+    expect(dispatched).toEqual([{ type: "SET_EDITOR_MODE", mode: "select" }]);
+
+    // Undo / Redo on committed offset
+    state = visualizerReducer(state, { type: "UNDO" });
+    expect(state.stack.manualOffsets).toBeUndefined();
+    state = visualizerReducer(state, { type: "REDO" });
+    expect(state.stack.manualOffsets).toEqual({ Room_204: { dx: 35, dz: -20 } });
+
+    // RESET_NODE_OFFSETS clears offset cleanly
+    state = visualizerReducer(state, { type: "RESET_NODE_OFFSETS" });
+    expect(state.stack.manualOffsets).toBeUndefined();
   });
 });

@@ -958,12 +958,41 @@ function executeDeleteNode(
   );
 
   return finalizeCandidateOnly(
-    { ...nextStack, crossLayerLinks: filteredCrossLinks },
+    withoutRemovedManualOffsets(
+      { ...nextStack, crossLayerLinks: filteredCrossLinks },
+      removedSet,
+    ),
     options,
     [nodeId],
     incidentEdges.map((e) => e.id),
     incidentEdges,
   );
+}
+
+function withoutRemovedManualOffsets(
+  stack: OntologyStackState,
+  removedIds: ReadonlySet<string>,
+): OntologyStackState {
+  if (!stack.manualOffsets) {
+    return stack;
+  }
+  const kept: [string, NonNullable<OntologyStackState["manualOffsets"]>[string]][] = [];
+  let dropped = false;
+  for (const [id, offset] of Object.entries(stack.manualOffsets)) {
+    if (removedIds.has(id)) {
+      dropped = true;
+    } else {
+      kept.push([id, offset]);
+    }
+  }
+  if (!dropped) {
+    return stack;
+  }
+  const rest = { ...stack };
+  delete (rest as { manualOffsets?: unknown }).manualOffsets;
+  return kept.length > 0
+    ? { ...rest, manualOffsets: Object.fromEntries(kept) }
+    : rest;
 }
 
 function executeCreateEdge(
@@ -1437,7 +1466,7 @@ function executeDeleteSubgraph(
   }
 
   return finalizeCandidateOnly(
-    nextStack,
+    withoutRemovedManualOffsets(nextStack, removedSet),
     options,
     removedNodeIds,
     incidentEdges.map((e) => e.id),

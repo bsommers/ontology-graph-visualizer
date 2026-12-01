@@ -13,6 +13,7 @@ import {
 } from "../../src/ingest/stackIo";
 import { serializeSceneDocument } from "../../src/ingest/exportIr";
 import { parseTurtleSubset } from "../../src/ingest/turtleLoader";
+import { deleteNode } from "../../src/model/editorCommands";
 import { validateSceneDocument } from "../../src/model/ontologyGraph";
 import {
   addNodeToKnowledgeGraph,
@@ -313,6 +314,35 @@ fin:AccountHolder a owl:Class ;
     expect(
       loadStackFromString(
         JSON.stringify({ schemaVersion: "stack-1.0.0", stack: { bad: true } }),
+      ).ok,
+    ).toBe(false);
+
+    // Round-trip preserves manualOffsets & deleteNode prunes deleted node offsets
+    const withOffsets = {
+      ...stack,
+      manualOffsets: { Room_204: { dx: 42.5, dz: -18 } },
+    };
+    const jsonWithOffsets = saveStackToJson(withOffsets);
+    const parsedOffsets = loadStackFromString(jsonWithOffsets);
+    expect(parsedOffsets.ok).toBe(true);
+    if (parsedOffsets.ok) {
+      expect(parsedOffsets.value.manualOffsets).toEqual({
+        Room_204: { dx: 42.5, dz: -18 },
+      });
+      const delRes = deleteNode(parsedOffsets.value, "Room_204", "cascade");
+      expect(delRes.ok).toBe(true);
+      if (delRes.ok) {
+        expect(delRes.stack.manualOffsets?.["Room_204"]).toBeUndefined();
+      }
+    }
+
+    // Rejects malformed manualOffsets in stack JSON
+    expect(
+      loadStackFromString(
+        JSON.stringify({
+          schemaVersion: "stack-1.0.0",
+          stack: { ...stack, manualOffsets: { bad: { dx: "nope", dz: 0 } } },
+        }),
       ).ok,
     ).toBe(false);
   });

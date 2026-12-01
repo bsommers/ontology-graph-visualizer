@@ -36,13 +36,14 @@ import {
   type AddKnowledgeGraphNodeInput,
   type CreateKnowledgeGraphInput,
   type LinkStackNodesInput,
+  type NodeOffsetXZ,
   type OntologyLayerModule,
   type OntologyStackState,
 } from "../model/stackComposer";
 import type { CameraController, CameraPreset } from "../scene/cameraContract";
 import type { BackdropMode } from "../scene/rendererAdapter";
 
-export type EditorMode = "select" | "pick-link-target";
+export type EditorMode = "select" | "pick-link-target" | "move-xz";
 
 export type SourceDraftFormat = "stack-json" | "scene-ir" | "turtle";
 
@@ -164,6 +165,14 @@ export type VisualizerAction =
       readonly directed?: boolean;
     }
   | { readonly type: "CANCEL_LINK_PICK" }
+  | { readonly type: "SET_EDITOR_MODE"; readonly mode: EditorMode }
+  | {
+      readonly type: "COMMIT_NODE_OFFSET";
+      readonly nodeId: string;
+      readonly dx: number;
+      readonly dz: number;
+    }
+  | { readonly type: "RESET_NODE_OFFSETS"; readonly nodeId?: string }
   | { readonly type: "UPDATE_SOURCE_DRAFT"; readonly draft: EditorSourceDraft }
   | {
       readonly type: "COMMIT_SOURCE_DRAFT";
@@ -260,13 +269,18 @@ function applyStackUpdate(
           selectedNodeId: nextSelectedNodeId,
         });
 
+  const nextEditorMode: EditorMode =
+    state.editorMode === "pick-link-target" && !linkOriginStillExists
+      ? "select"
+      : state.editorMode;
+
   return {
     ...state,
     stack: nextStack,
     document: composed.document,
     prunedEdgeCount: composed.prunedEdges.length,
     history: nextHistory,
-    editorMode: linkOriginStillExists ? state.editorMode : "select",
+    editorMode: nextEditorMode,
     linkOriginNodeId: linkOriginStillExists ? state.linkOriginNodeId : null,
     validationWarnings: collectSceneWarnings(composed.document),
     editorDraft:
@@ -719,6 +733,80 @@ export function visualizerReducer(
         editorMode: "select",
         linkOriginNodeId: null,
       };
+    case "SET_EDITOR_MODE":
+      return {
+        ...state,
+        editorMode: action.mode,
+        linkOriginNodeId:
+          action.mode === "pick-link-target" ? state.linkOriginNodeId : null,
+      };
+    case "COMMIT_NODE_OFFSET": {
+      const node = state.document.nodes.find((n) => n.id === action.nodeId);
+      if (!node) {
+        return {
+          ...state,
+          errorMessage: `Node "${action.nodeId}" does not exist.`,
+        };
+      }
+      if (!Number.isFinite(action.dx) || !Number.isFinite(action.dz)) {
+        return state;
+      }
+      if (action.dx === 0 && action.dz === 0) {
+        return state;
+      }
+      const prev = state.stack.manualOffsets?.[action.nodeId];
+      const nextDx = Math.max(-10_000, Math.min(10_000, (prev?.dx ?? 0) + action.dx));
+      const nextDz = Math.max(-10_000, Math.min(10_000, (prev?.dz ?? 0) + action.dz));
+      const nextOffsets: Record<string, NodeOffsetXZ> = {
+        ...(state.stack.manualOffsets ?? {}),
+      };
+      if (nextDx === 0 && nextDz === 0) {
+        delete nextOffsets[action.nodeId];
+      } else {
+        nextOffsets[action.nodeId] = { dx: nextDx, dz: nextDz };
+      }
+      const hasAny = Object.keys(nextOffsets).length > 0;
+      const nextStack: OntologyStackState = hasAny
+        ? { ...state.stack, manualOffsets: nextOffsets }
+        : (() => {
+            const rest = { ...state.stack };
+            delete (rest as { manualOffsets?: unknown }).manualOffsets;
+            return rest;
+          })();
+      return applyStackUpdate(state, nextStack, {
+        label: `Move "${node.label}" XZ`,
+      });
+    }
+    case "RESET_NODE_OFFSETS": {
+      const existing = state.stack.manualOffsets;
+      if (!existing || Object.keys(existing).length === 0) {
+        return state;
+      }
+      let nextStack: OntologyStackState;
+      if (action.nodeId) {
+        if (!existing[action.nodeId]) {
+          return state;
+        }
+        const nextOffsets = { ...existing };
+        delete nextOffsets[action.nodeId];
+        if (Object.keys(nextOffsets).length > 0) {
+          nextStack = { ...state.stack, manualOffsets: nextOffsets };
+        } else {
+          const rest = { ...state.stack };
+          delete (rest as { manualOffsets?: unknown }).manualOffsets;
+          nextStack = rest;
+        }
+      } else {
+        const rest = { ...state.stack };
+        delete (rest as { manualOffsets?: unknown }).manualOffsets;
+        nextStack = rest;
+      }
+      return applyStackUpdate(state, nextStack, {
+        label: action.nodeId
+          ? `Reset "${action.nodeId}" XZ offset`
+          : "Reset all XZ offsets",
+      });
+    }
     case "UPDATE_SOURCE_DRAFT":
       return {
         ...state,
@@ -916,6 +1004,8 @@ export function handleVisualizerKeyDown(
     case "escape":
       if (context?.editorMode === "pick-link-target") {
         dispatch({ type: "CANCEL_LINK_PICK" });
+      } else if (context?.editorMode === "move-xz") {
+        dispatch({ type: "SET_EDITOR_MODE", mode: "select" });
       } else {
         dispatch({ type: "SELECT_NODE", nodeId: null });
       }
@@ -1086,6 +1176,21 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     dispatch({ type: "DISCARD_SOURCE_DRAFT" });
   }, []);
 
+  const setEditorMode = useCallback((mode: EditorMode) => {
+    dispatch({ type: "SET_EDITOR_MODE", mode });
+  }, []);
+
+  const commitNodeOffset = useCallback(
+    (nodeId: string, dx: number, dz: number) => {
+      dispatch({ type: "COMMIT_NODE_OFFSET", nodeId, dx, dz });
+    },
+    [],
+  );
+
+  const resetNodeOffsets = useCallback((nodeId?: string) => {
+    dispatch({ type: "RESET_NODE_OFFSETS", nodeId });
+  }, []);
+
   return {
     state,
     dispatch,
@@ -1121,5 +1226,8 @@ export function useVisualizerStore(initialDoc: OntologySceneDocument) {
     updateSourceDraft,
     commitSourceDraft,
     discardSourceDraft,
+    setEditorMode,
+    commitNodeOffset,
+    resetNodeOffsets,
   };
 }

@@ -9,6 +9,11 @@ import {
   type ValidationIssue,
 } from "./ontologyGraph";
 
+export interface NodeOffsetXZ {
+  readonly dx: number;
+  readonly dz: number;
+}
+
 export interface OntologyLayerModule {
   readonly id: string;
   readonly name: string;
@@ -27,6 +32,7 @@ export interface OntologyStackState {
   readonly tier3Domains: readonly OntologyLayerModule[];
   readonly tier4Graphs: readonly OntologyLayerModule[];
   readonly crossLayerLinks: readonly OntologyEdge[];
+  readonly manualOffsets?: Readonly<Record<string, NodeOffsetXZ>>;
 }
 
 export interface ComposedStackResult {
