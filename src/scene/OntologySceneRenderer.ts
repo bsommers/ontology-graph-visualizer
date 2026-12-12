@@ -202,8 +202,10 @@ export interface OntologySceneRendererOptions {
 interface PlateRenderEntry {
   readonly geometry: PlateGeometry;
   readonly baseOffsetY: number;
+  readonly isLenticular: boolean;
   readonly mesh: THREE.Mesh;
-  readonly material: THREE.MeshPhongMaterial;
+  readonly material: THREE.MeshPhongMaterial | THREE.ShaderMaterial;
+  readonly haloMaterial?: THREE.ShaderMaterial;
   readonly borderMaterial: THREE.LineBasicMaterial;
   labelMaterial?: THREE.SpriteMaterial;
   labelTexture?: THREE.Texture;
@@ -211,8 +213,9 @@ interface PlateRenderEntry {
 
 interface SubgraphRenderEntry {
   readonly geometry: SubgraphRegionGeometry;
+  readonly isSoftCloud: boolean;
   readonly mesh: THREE.Mesh;
-  readonly material: THREE.MeshPhongMaterial;
+  readonly material: THREE.MeshPhongMaterial | THREE.ShaderMaterial;
   readonly borderMaterial: THREE.LineBasicMaterial;
 }
 
@@ -518,6 +521,154 @@ function createFilamentGlowMaterial(
     },
     vertexShader: FILAMENT_GLOW_VERTEX_SHADER,
     fragmentShader: FILAMENT_GLOW_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+const SOFT_CLOUD_VERTEX_SHADER = `
+  uniform vec3 uRadii;
+  varying vec3 vLocalUnit;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    vLocalUnit = position / max(uRadii, vec3(0.001));
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalMatrix * normal;
+    vViewDir = -mvPosition.xyz;
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const SOFT_CLOUD_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uGlowBoost;
+  varying vec3 vLocalUnit;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    float radial = clamp(length(vLocalUnit.xz), 0.0, 1.0);
+    float edgeFade = 1.0 - smoothstep(0.55, 1.0, radial);
+    vec3 n = length(vNormalView) > 0.0001 ? normalize(vNormalView) : vec3(0.0, 1.0, 0.0);
+    vec3 v = length(vViewDir) > 0.0001 ? normalize(vViewDir) : vec3(0.0, 0.0, 1.0);
+    float ndotv = abs(dot(n, v));
+    float bodyFade = pow(ndotv, 0.72);
+    float alpha = uOpacity * edgeFade * bodyFade;
+    float glowMix = clamp(0.18 * (1.0 - radial) + 0.16 * uGlowBoost, 0.0, 0.45);
+    vec3 litColor = mix(uColor, vec3(1.0), glowMix);
+    gl_FragColor = vec4(litColor, alpha);
+  }
+`;
+
+const SOFT_CLOUD_HALO_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec3 vLocalUnit;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    float radial = clamp(length(vLocalUnit.xz), 0.0, 1.0);
+    float ring = smoothstep(0.32, 0.78, radial) * (1.0 - smoothstep(0.74, 1.0, radial));
+    vec3 n = length(vNormalView) > 0.0001 ? normalize(vNormalView) : vec3(0.0, 1.0, 0.0);
+    vec3 v = length(vViewDir) > 0.0001 ? normalize(vViewDir) : vec3(0.0, 0.0, 1.0);
+    float ndotv = abs(dot(n, v));
+    float glowAlpha = uOpacity * ring * pow(ndotv, 1.1);
+    vec3 haloColor = mix(uColor, vec3(1.0), 0.22);
+    gl_FragColor = vec4(haloColor, glowAlpha);
+  }
+`;
+
+const SOFT_SUBGRAPH_VERTEX_SHADER = `
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SOFT_SUBGRAPH_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform vec2 uRadiiXZ;
+  uniform float uOpacity;
+  uniform float uGlowBoost;
+  varying vec3 vLocalPos;
+  void main() {
+    float radial = clamp(length(vLocalPos.xz / max(uRadiiXZ, vec2(0.001))), 0.0, 1.0);
+    float edgeFade = 1.0 - smoothstep(0.52, 1.0, radial);
+    float glowMix = clamp(0.16 * (1.0 - radial) + 0.14 * uGlowBoost, 0.0, 0.4);
+    vec3 litColor = mix(uColor, vec3(1.0), glowMix);
+    gl_FragColor = vec4(litColor, uOpacity * edgeFade);
+  }
+`;
+
+function createSoftCloudMaterial(
+  colorHex: string,
+  rx: number,
+  ry: number,
+  rz: number,
+  opacity: number,
+  glowBoost: number,
+  useAdditive: boolean,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uRadii: { value: new THREE.Vector3(rx, ry, rz) },
+      uOpacity: { value: opacity },
+      uGlowBoost: { value: glowBoost },
+    },
+    vertexShader: SOFT_CLOUD_VERTEX_SHADER,
+    fragmentShader: SOFT_CLOUD_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+function createSoftCloudHaloMaterial(
+  colorHex: string,
+  rx: number,
+  ry: number,
+  rz: number,
+  opacity: number,
+  useAdditive: boolean,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uRadii: { value: new THREE.Vector3(rx, ry, rz) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: SOFT_CLOUD_VERTEX_SHADER,
+    fragmentShader: SOFT_CLOUD_HALO_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+function createSoftSubgraphCloudMaterial(
+  colorHex: string,
+  rx: number,
+  rz: number,
+  opacity: number,
+  glowBoost: number,
+  useAdditive: boolean,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uRadiiXZ: { value: new THREE.Vector2(rx, rz) },
+      uOpacity: { value: opacity },
+      uGlowBoost: { value: glowBoost },
+    },
+    vertexShader: SOFT_SUBGRAPH_VERTEX_SHADER,
+    fragmentShader: SOFT_SUBGRAPH_FRAGMENT_SHADER,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -1222,11 +1373,39 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.backend.setClearColor(clearColor, 1);
     }
 
+    const neon = Boolean(this.theme.neonGlow);
+    const useAdditive = this.usesAdditiveGlow();
+    const targetBlending = useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending;
+
     for (const [tier, plate] of this.plateEntries.entries()) {
       const hex = this.theme.plateColors[tier];
-      plate.material.color.set(hex);
+      if (plate.material instanceof THREE.ShaderMaterial) {
+        (plate.material.uniforms.uColor.value as THREE.Color).set(hex);
+        plate.material.uniforms.uOpacity.value = neon ? 0.28 : 0.2;
+        plate.material.uniforms.uGlowBoost.value = neon ? 1.0 : 0.45;
+        if (plate.material.blending !== targetBlending) {
+          plate.material.blending = targetBlending;
+          plate.material.needsUpdate = true;
+        }
+      } else {
+        plate.material.color.set(hex);
+      }
+      if (plate.haloMaterial) {
+        (plate.haloMaterial.uniforms.uColor.value as THREE.Color).set(hex);
+        plate.haloMaterial.uniforms.uOpacity.value = neon ? 0.26 : 0.16;
+        if (plate.haloMaterial.blending !== targetBlending) {
+          plate.haloMaterial.blending = targetBlending;
+          plate.haloMaterial.needsUpdate = true;
+        }
+      }
       plate.borderMaterial.color.set(hex);
-      plate.borderMaterial.opacity = this.theme.neonGlow ? 0.88 : 0.45;
+      plate.borderMaterial.opacity = plate.isLenticular
+        ? neon
+          ? 0.34
+          : 0.14
+        : neon
+          ? 0.88
+          : 0.45;
 
       if (plate.labelMaterial) {
         const tierLabel =
@@ -1246,12 +1425,25 @@ export class OntologySceneRenderer implements RendererAdapter {
     }
     for (const sg of this.subgraphEntries) {
       const hex = this.theme.plateColors[sg.geometry.tier];
-      sg.material.color.set(hex);
+      if (sg.material instanceof THREE.ShaderMaterial) {
+        (sg.material.uniforms.uColor.value as THREE.Color).set(hex);
+        sg.material.uniforms.uOpacity.value = neon ? 0.34 : 0.24;
+        sg.material.uniforms.uGlowBoost.value = neon ? 1.0 : 0.4;
+        if (sg.material.blending !== targetBlending) {
+          sg.material.blending = targetBlending;
+          sg.material.needsUpdate = true;
+        }
+      } else {
+        sg.material.color.set(hex);
+      }
       sg.borderMaterial.color.set(hex);
+      sg.borderMaterial.opacity = sg.isSoftCloud
+        ? neon
+          ? 0.32
+          : 0.16
+        : 0.6;
     }
 
-    const neon = Boolean(this.theme.neonGlow);
-    const useAdditive = this.usesAdditiveGlow();
     const coreMix = neon ? 0.48 : 0;
 
     if (this.edgeMaterials) {
@@ -1539,6 +1731,8 @@ export class OntologySceneRenderer implements RendererAdapter {
     const plateSlabThickness = Math.max(PLATE_THICKNESS, layout.planeThickness);
     const baseOffsetY = layout.planeThickness > 0 ? 0 : PLATE_OFFSET_Y;
     const useEllipticalSubgraphs = isLenticular || layout.layoutMode !== "grid";
+    const neon = Boolean(this.theme.neonGlow);
+    const useAdditive = this.usesAdditiveGlow();
 
     // 1) Horizontal tier plates (Tier 1..4)
     for (const tier of TIERS) {
@@ -1553,23 +1747,62 @@ export class OntologySceneRenderer implements RendererAdapter {
         plateGeom.scale(plate.width / 2, plateSlabThickness / 2, plate.depth / 2);
       }
       const plateMat = this.trackMaterial(
-        new THREE.MeshPhongMaterial({
-          color: hex,
-          transparent: true,
-          opacity: 0.14,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
+        isLenticular
+          ? createSoftCloudMaterial(
+              hex,
+              plate.width / 2,
+              plateSlabThickness / 2,
+              plate.depth / 2,
+              neon ? 0.28 : 0.2,
+              neon ? 1.0 : 0.45,
+              useAdditive,
+            )
+          : new THREE.MeshPhongMaterial({
+              color: hex,
+              transparent: true,
+              opacity: 0.14,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            }),
       );
       const plateMesh = new THREE.Mesh(plateGeom, plateMat);
       plateMesh.position.set(0, plate.y - baseOffsetY, 0);
       plateMesh.userData = { hitKind: "plate", tier };
 
+      let haloMaterial: THREE.ShaderMaterial | undefined;
+      if (isLenticular) {
+        const haloRx = plate.width * 0.57;
+        const haloRy = Math.max(plateSlabThickness * 0.68, 4);
+        const haloRz = plate.depth * 0.57;
+        const haloGeom = this.trackGeometry(new THREE.SphereGeometry(1, 40, 16));
+        haloGeom.scale(haloRx, haloRy, haloRz);
+        haloMaterial = this.trackMaterial(
+          createSoftCloudHaloMaterial(
+            hex,
+            haloRx,
+            haloRy,
+            haloRz,
+            neon ? 0.26 : 0.16,
+            useAdditive,
+          ),
+        );
+        const haloMesh = new THREE.Mesh(haloGeom, haloMaterial);
+        haloMesh.raycast = () => {};
+        haloMesh.userData = { hitKind: "plateHalo", tier };
+        plateMesh.add(haloMesh);
+      }
+
       const borderMat = this.trackMaterial(
         new THREE.LineBasicMaterial({
           color: hex,
           transparent: true,
-          opacity: this.theme.neonGlow ? 0.88 : 0.45,
+          opacity: isLenticular
+            ? neon
+              ? 0.34
+              : 0.14
+            : neon
+              ? 0.88
+              : 0.45,
         }),
       );
       if (isLenticular) {
@@ -1623,8 +1856,10 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.plateEntries.set(tier, {
         geometry: plate,
         baseOffsetY,
+        isLenticular,
         mesh: plateMesh,
         material: plateMat,
+        haloMaterial,
         borderMaterial: borderMat,
         labelMaterial,
         labelTexture: labelTexture ?? undefined,
@@ -1643,13 +1878,22 @@ export class OntologySceneRenderer implements RendererAdapter {
         sgGeom.scale(sg.width / 2, 1, sg.depth / 2);
       }
       const sgMat = this.trackMaterial(
-        new THREE.MeshPhongMaterial({
-          color: hex,
-          transparent: true,
-          opacity: 0.22,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
+        useEllipticalSubgraphs
+          ? createSoftSubgraphCloudMaterial(
+              hex,
+              sg.width / 2,
+              sg.depth / 2,
+              neon ? 0.34 : 0.24,
+              neon ? 1.0 : 0.4,
+              useAdditive,
+            )
+          : new THREE.MeshPhongMaterial({
+              color: hex,
+              transparent: true,
+              opacity: 0.22,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            }),
       );
       const sgMesh = new THREE.Mesh(sgGeom, sgMat);
       sgMesh.position.set(sg.center.x, sg.center.y - SUBGRAPH_OFFSET_Y, sg.center.z);
@@ -1659,7 +1903,7 @@ export class OntologySceneRenderer implements RendererAdapter {
         new THREE.LineBasicMaterial({
           color: hex,
           transparent: true,
-          opacity: 0.6,
+          opacity: useEllipticalSubgraphs ? (neon ? 0.32 : 0.16) : 0.6,
         }),
       );
       if (useEllipticalSubgraphs) {
@@ -1687,6 +1931,7 @@ export class OntologySceneRenderer implements RendererAdapter {
       this.contentGroup.add(sgMesh);
       this.subgraphEntries.push({
         geometry: sg,
+        isSoftCloud: useEllipticalSubgraphs,
         mesh: sgMesh,
         material: sgMat,
         borderMaterial: sgBorderMat,
