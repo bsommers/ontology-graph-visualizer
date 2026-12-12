@@ -7,6 +7,8 @@ import { CLICK_DRAG_THRESHOLD_PX, type SelectionState } from "../../src/scene/ca
 import type { RendererCallbacks, RendererThemeTokens } from "../../src/scene/rendererAdapter";
 import {
   DEFAULT_DARK_RENDERER_THEME,
+  DEFAULT_LIGHT_RENDERER_THEME,
+  DEFAULT_NEON_RENDERER_THEME,
   FLIP_ANIMATION_DURATION_MS,
   OntologySceneRenderer,
   createRendererThemeTokens,
@@ -983,6 +985,13 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
       plateMeshes.every(
         (mesh) =>
           mesh.geometry instanceof THREE.SphereGeometry &&
+          mesh.material instanceof THREE.ShaderMaterial &&
+          mesh.children.some(
+            (child) =>
+              child instanceof THREE.Mesh &&
+              child.userData.hitKind === "plateHalo" &&
+              child.material instanceof THREE.ShaderMaterial,
+          ) &&
           mesh.children.some((child) => child instanceof THREE.LineLoop),
       ),
     ).toBe(true);
@@ -990,10 +999,26 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
       subgraphMeshes.every(
         (mesh) =>
           mesh.geometry instanceof THREE.CylinderGeometry &&
+          mesh.material instanceof THREE.ShaderMaterial &&
           mesh.children.some((child) => child instanceof THREE.LineLoop),
       ),
     ).toBe(true);
     expect(crossTierLines.length).toBeGreaterThan(0);
+
+    // Light / Sky backdrop uses NormalBlending on soft cloud shaders; Dark / Space uses AdditiveBlending
+    renderer.setTheme({ ...DEFAULT_LIGHT_RENDERER_THEME, backdropMode: "sky" });
+    expect(
+      plateMeshes.every(
+        (mesh) => (mesh.material as THREE.ShaderMaterial).blending === THREE.NormalBlending,
+      ),
+    ).toBe(true);
+    renderer.setTheme({ ...DEFAULT_NEON_RENDERER_THEME, backdropMode: "space", neonGlow: true });
+    expect(
+      plateMeshes.every(
+        (mesh) => (mesh.material as THREE.ShaderMaterial).blending === THREE.AdditiveBlending,
+      ),
+    ).toBe(true);
+    renderer.setTheme({ ...DEFAULT_DARK_RENDERER_THEME, backdropMode: "solid" });
 
     const edgeById = new Map(doc.edges.map((edge) => [edge.id, edge]));
     let sawNonZeroOffset = false;
