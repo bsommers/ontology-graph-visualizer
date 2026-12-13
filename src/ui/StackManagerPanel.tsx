@@ -3,6 +3,7 @@ import { WidgetContainer, useTheme, type TransformedData } from "lumagrid";
 import { DEFAULT_INGEST_LIMITS } from "../ingest/loader";
 import { parseOntologyModule } from "../ingest/moduleLoader";
 import {
+  ONTOLOGY_STACK_PRESETS,
   TIER1_FOUNDATION_CATALOG,
   TIER2_MIDDLE_CATALOG,
   TIER3_DOMAIN_CATALOG,
@@ -346,6 +347,20 @@ export function StackManagerPanel({
             <button type="button" style={buttonStyle} onClick={onResetDefaultStack}>
               Reset Default Stack
             </button>
+            {ONTOLOGY_STACK_PRESETS.filter((p) => p.id !== "hospitality-4tier").map(
+              (preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`load-preset-${preset.id}`}
+                  title={preset.description}
+                  style={buttonStyle}
+                  onClick={() => onLoadStack(preset.buildStack())}
+                >
+                  Load {preset.label}
+                </button>
+              ),
+            )}
           </div>
 
           {dumpVisible && (

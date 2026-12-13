@@ -443,6 +443,7 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     expect(panelHtml).toContain("Load Stack");
     expect(panelHtml).toContain("Save Stack");
     expect(panelHtml).toContain("Dump Stack");
+    expect(panelHtml).toContain('data-testid="load-preset-saas-cloud-devsecops-4tier"');
     expect(panelHtml).toContain("Tier 2 — Middle-Tier Ontologies");
     expect(panelHtml).toContain("Tier 3 — Domain Ontologies");
     expect(panelHtml).toContain("Tier 4 — Knowledge Graphs");

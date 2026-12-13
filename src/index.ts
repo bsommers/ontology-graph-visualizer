@@ -122,18 +122,30 @@ export type {
   ParseResult,
 } from "./ingest/loader";
 export { buildHospitalitySampleDocument } from "./ingest/hospitalitySample";
+export {
+  buildSaasDevOpsDocument,
+  buildSaasDevOpsStack,
+  createBfo2020FoundationModule,
+  createSaasDevOpsTier2Modules,
+  createSaasDevOpsTier3Modules,
+  createSaasDevOpsTier4Modules,
+} from "./ingest/saasDevOpsStack";
 export { parseOntologyModule } from "./ingest/moduleLoader";
 export type {
   ParseOntologyModuleOptions,
   ParsedModuleBundle,
 } from "./ingest/moduleLoader";
 export {
+  ONTOLOGY_STACK_PRESETS,
   TIER1_FOUNDATION_CATALOG,
   TIER2_MIDDLE_CATALOG,
   TIER3_DOMAIN_CATALOG,
   buildDefaultOntologyStack,
 } from "./ingest/ontologyCatalog";
-export type { CatalogModuleEntry } from "./ingest/ontologyCatalog";
+export type {
+  CatalogModuleEntry,
+  StackPresetEntry,
+} from "./ingest/ontologyCatalog";
 export {
   dumpStack,
   loadStackFromString,

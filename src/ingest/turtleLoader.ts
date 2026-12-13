@@ -146,6 +146,25 @@ const VALID_NODE_KINDS = new Set<string>([
 const IOT_SEC_NAME_RE =
   /(?:Lock|HVAC|Lighting|Key|VLAN|IoT|Security|Rule|Policy|Sensor|Device|Token|Firewall|Audit)/i;
 
+const MIDDLE_GRAPH_BY_PREFIX: Readonly<Record<string, string>> = {
+  cco: "cco-bridge",
+  iao: "iao-swo-middle",
+  swo: "iao-swo-middle",
+  prov: "provo-sdlc-middle",
+  uco: "uco-d3fend-middle",
+  d3f: "uco-d3fend-middle",
+};
+
+const DOMAIN_GRAPH_BY_PREFIX: Readonly<Record<string, string>> = {
+  iot: "iot-sec-domain",
+  sec: "iot-sec-domain",
+  cloud: "cloud-infra-domain",
+  cicd: "cicd-deploy-domain",
+  ops: "ops-oncall-domain",
+  soc: "soc-cirt-domain",
+  saas: "saas-dev-vertical",
+};
+
 const NUMERIC_DATATYPES = new Set<string>([
   `${XSD_NS}integer`,
   `${XSD_NS}int`,
@@ -997,10 +1016,11 @@ function inferHeuristicTierAndGraph(acc: MutableNodeAcc): {
     };
   }
 
-  if (prefix === "cco" || id.startsWith("cco:")) {
+  const middleGraphId = MIDDLE_GRAPH_BY_PREFIX[prefix];
+  if (middleGraphId) {
     return {
       tier: 2,
-      graphId: "cco-bridge",
+      graphId: middleGraphId,
       kind: isProperty ? "property" : "class",
     };
   }
@@ -1022,18 +1042,17 @@ function inferHeuristicTierAndGraph(acc: MutableNodeAcc): {
     };
   }
 
+  const domainGraphId = DOMAIN_GRAPH_BY_PREFIX[prefix];
   if (
+    domainGraphId ||
     prefix === "hosp" ||
-    prefix === "iot" ||
-    prefix === "sec" ||
     isExplicitClass ||
     isProperty ||
     acc.hasSubClassOf
   ) {
     const graphId =
-      prefix === "iot" || prefix === "sec" || IOT_SEC_NAME_RE.test(localName)
-        ? "iot-sec-domain"
-        : "hosp-domain";
+      domainGraphId ??
+      (IOT_SEC_NAME_RE.test(localName) ? "iot-sec-domain" : "hosp-domain");
     const kind: NodeKind = isProperty ? "property" : "class";
     return { tier: 3, graphId, kind };
   }

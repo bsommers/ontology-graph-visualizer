@@ -5,16 +5,56 @@ import {
   type OntologyStackState,
 } from "../model/stackComposer";
 import { buildHospitalitySampleDocument } from "./hospitalitySample";
+import {
+  buildSaasDevOpsStack,
+  createBfo2020FoundationModule,
+  createSaasDevOpsTier2Modules,
+  createSaasDevOpsTier3Modules,
+} from "./saasDevOpsStack";
 
 export interface CatalogModuleEntry {
   readonly module: OntologyLayerModule;
   readonly bridgeLinks: readonly OntologyEdge[];
 }
 
+export interface StackPresetEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly buildStack: () => OntologyStackState;
+}
+
 /** Builds the repository's default 4-tier stack (BFO + CCO + Hospitality/IoT-Security + 3 KGs). */
 export function buildDefaultOntologyStack(): OntologyStackState {
   return extractStackFromDocument(buildHospitalitySampleDocument());
 }
+
+const saasStackRef = buildSaasDevOpsStack();
+
+function linksForModule(
+  module: OntologyLayerModule,
+  allCrossLinks: readonly OntologyEdge[],
+): readonly OntologyEdge[] {
+  const nodeIds = new Set(module.nodes.map((n) => n.id));
+  return allCrossLinks.filter((edge) => nodeIds.has(edge.source));
+}
+
+export const ONTOLOGY_STACK_PRESETS: readonly StackPresetEntry[] = [
+  {
+    id: "hospitality-4tier",
+    label: "Hospitality, IoT & Security",
+    description:
+      "Default 4-tier stack (BFO, CCO, Hospitality/IoT-Security, hotel & VLAN KGs).",
+    buildStack: buildDefaultOntologyStack,
+  },
+  {
+    id: "saas-cloud-devsecops-4tier",
+    label: "SaaS Cloud, DevSecOps & AI (BFO 2020)",
+    description:
+      "BFO 2020 + CCO 2.0/IAO/SWO/PROV-O/UCO/D3FEND + Cloud/CI-CD/SecScan/Ops/SOC/SaaS + VPC/K8s/Istio/Envoy/MCP/LiteLLM KGs.",
+    buildStack: buildSaasDevOpsStack,
+  },
+];
 
 export const TIER1_FOUNDATION_CATALOG: readonly CatalogModuleEntry[] = [
   {
@@ -140,6 +180,10 @@ export const TIER1_FOUNDATION_CATALOG: readonly CatalogModuleEntry[] = [
         directed: true,
       },
     ],
+  },
+  {
+    module: createBfo2020FoundationModule(),
+    bridgeLinks: [],
   },
 ];
 
@@ -315,6 +359,10 @@ export const TIER2_MIDDLE_CATALOG: readonly CatalogModuleEntry[] = [
       },
     ],
   },
+  ...createSaasDevOpsTier2Modules().map((module) => ({
+    module,
+    bridgeLinks: linksForModule(module, saasStackRef.crossLayerLinks),
+  })),
 ];
 
 export const TIER3_DOMAIN_CATALOG: readonly CatalogModuleEntry[] = [
@@ -512,4 +560,8 @@ export const TIER3_DOMAIN_CATALOG: readonly CatalogModuleEntry[] = [
       },
     ],
   },
+  ...createSaasDevOpsTier3Modules().map((module) => ({
+    module,
+    bridgeLinks: linksForModule(module, saasStackRef.crossLayerLinks),
+  })),
 ];
