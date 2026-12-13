@@ -1,5 +1,5 @@
 flowchart LR
-    RAW["raw_inputs/<br/>.ttl / .json payloads"]
+    RAW["raw_inputs/<br/>.ttl / .json / stack-1.0.0 payloads"]
     OUT["output/<br/>stack-json / scene-ir / turtle / summary"]
 
     subgraph NODE_PURE["Node-Pure Core (Zero DOM / WebGL Imports)"]
@@ -15,32 +15,35 @@ flowchart LR
 
         subgraph MODEL["src/model/"]
             OG["ontologyGraph.ts<br/>validateSceneDocument, classifyEdge, getNodeDetail"]
-            SC["stackComposer.ts<br/>composeStack, extractStackFromDocument, swapFoundationModule"]
+            SC["stackComposer.ts<br/>composeStack, extractStackFromDocument, manualOffsets"]
+            CMD["editorCommands.ts<br/>applyEditorOp, applyTransaction, delete impact"]
+            HIST["editorHistory.ts<br/>bounded undo/redo snapshots (depth 100)"]
         end
 
         subgraph LAYOUT["src/layout/"]
-            PTL["plateTreeLayout.ts<br/>computeSceneLayout, computePlateElevations, interpolatePlateElevations"]
+            PTL["plateTreeLayout.ts<br/>computeSceneLayout, manualOffsets, routeEdgeBezier"]
         end
 
         subgraph SCENE_PURE["src/scene/ (Pure Contracts & Math)"]
             CAM["cameraContract.ts<br/>CameraController, isPointerClick"]
-            ADAPT["rendererAdapter.ts<br/>RendererAdapter, RendererThemeTokens"]
+            ADAPT["rendererAdapter.ts<br/>RendererAdapter, PointerToolMode, RendererThemeTokens"]
         end
     end
 
     subgraph BROWSER["Browser / DOM / WebGL Boundary"]
         direction LR
-        subgraph SCENE_WEBGL["src/scene/ (Three.js Backend)"]
-            RENDERER["OntologySceneRenderer.ts<br/>InstancedMesh, Bezier glow, BackdropMode"]
+        subgraph SCENE_WEBGL["src/scene/ (Three.js Dynamic Chunk)"]
+            RENDERER["OntologySceneRenderer.ts<br/>InstancedMesh, soft-cloud GLSL + halo, move-xz drag"]
         end
 
         subgraph UI["src/ui/ + lumagrid"]
-            STORE["useVisualizerStore.ts<br/>visualizerReducer, handleVisualizerKeyDown"]
+            APP["App.tsx<br/>lazy import() of Three.js chunk"]
+            STORE["useVisualizerStore.ts<br/>visualizerReducer, history, handleVisualizerKeyDown"]
             SHELL["VisualizerShell.tsx<br/>ThemeProvider, Toolbar, Viewport"]
             INSP["NodeInspectorPanel.tsx<br/>WidgetContainer, lineage & edges"]
             MGR["StackManagerPanel.tsx<br/>Tier module swap & KG editing"]
             ANA["TierAnalyticsPanel.tsx<br/>lumagrid/transforms summaries"]
-            EDIT["EditorPanel.tsx<br/>4-tier CRUD, axioms, Click-to-Link"]
+            EDIT["EditorPanel.tsx<br/>4-tier CRUD, axioms, Click-to-Link, Source tab"]
         end
     end
 
@@ -59,6 +62,9 @@ flowchart LR
 
     OG --> PTL
     SC --> OG
+    CMD --> SC
+    CMD --> OG
+    HIST --> SC
 
     PTL --> RENDERER
     OG --> RENDERER
@@ -67,9 +73,13 @@ flowchart LR
 
     OG --> STORE
     SC --> STORE
+    CMD --> STORE
+    HIST --> STORE
     CAT --> STORE
     PTL --> SHELL
     ADAPT --> SHELL
+    APP --> SHELL
+    APP -.async chunk.-> RENDERER
     STORE --> SHELL
     SHELL --> INSP
     SHELL --> MGR

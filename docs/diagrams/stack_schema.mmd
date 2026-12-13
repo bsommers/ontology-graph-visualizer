@@ -7,6 +7,12 @@ classDiagram
         +OntologyLayerModule[] tier3Domains
         +OntologyLayerModule[] tier4Graphs
         +OntologyEdge[] crossLayerLinks
+        +Record~string, NodeOffsetXZ~? manualOffsets
+    }
+
+    class NodeOffsetXZ {
+        +number dx
+        +number dz
     }
 
     class OntologyLayerModule {
@@ -63,6 +69,7 @@ classDiagram
     OntologyStackState "1" *-- "1" OntologyLayerModule : tier1Foundation
     OntologyStackState "1" *-- "0..*" OntologyLayerModule : tier2Middle / tier3Domains / tier4Graphs
     OntologyStackState "1" *-- "0..*" OntologyEdge : crossLayerLinks
+    OntologyStackState "1" *-- "0..*" NodeOffsetXZ : manualOffsets
     OntologyStackState ..> OntologySceneDocument : composeStack() / extractStackFromDocument()
 
     OntologyLayerModule "1" *-- "1..*" SubgraphDescriptor : graphs

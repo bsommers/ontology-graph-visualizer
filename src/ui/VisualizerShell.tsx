@@ -42,7 +42,7 @@ import {
 
 export interface VisualizerShellProps {
   readonly initialDocument?: OntologySceneDocument;
-  readonly createRenderer?: () => RendererAdapter;
+  readonly createRenderer?: () => RendererAdapter | Promise<RendererAdapter>;
 }
 
 export const NEON_THEME: ThemeDefinition = {
@@ -324,6 +324,18 @@ export function VisualizerShell({
     ],
   );
   const layoutBounds = activeLayout.bounds;
+  const latestMountContextRef = useRef({
+    document: state.document,
+    activeLayout,
+    orientation: state.orientation,
+    reducedMotion: state.reducedMotion,
+    selectedNodeId: state.selectedNodeId,
+    hoveredNodeId: state.hoveredNodeId,
+    visibleTiers: state.visibleTiers,
+    visibleGraphIds: state.visibleGraphIds,
+    editorMode: state.editorMode,
+    rendererTheme,
+  });
 
   useEffect(() => {
     const container = viewportRef.current;
@@ -331,69 +343,99 @@ export function VisualizerShell({
       return;
     }
 
-    const renderer = createRenderer();
-    rendererRef.current = renderer;
-    const mounted = renderer.mount({
-      container,
-      theme: rendererTheme,
-      reducedMotion: state.reducedMotion,
-      callbacks: {
-        onSelectNode: (nodeId) =>
-          dispatch({ type: "VIEWPORT_CLICK_NODE", nodeId }),
-        onHoverNode: (nodeId) => hoverNode(nodeId),
-        onOrientationChange: (orientation) => setOrientation(orientation),
-        onContextLost: (reason) => {
-          setContextLost(true);
-          setError(reason);
-        },
-        onContextRestored: () => {
-          setContextLost(false);
-          setError(null);
-        },
-        onError: (message) => setError(message),
-        onNodeDragEnd: (nodeId, offset) =>
-          dispatch({
-            type: "COMMIT_NODE_OFFSET",
-            nodeId,
-            dx: offset.dx,
-            dz: offset.dz,
-          }),
-      },
-    });
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
 
-    if (!mounted) {
-      setWebglUnavailable(true);
-      renderer.dispose();
-      rendererRef.current = null;
-      return;
+    const attachRenderer = (renderer: RendererAdapter) => {
+      if (cancelled) {
+        renderer.dispose();
+        return;
+      }
+
+      const ctx = latestMountContextRef.current;
+      rendererRef.current = renderer;
+      const mounted = renderer.mount({
+        container,
+        theme: ctx.rendererTheme,
+        reducedMotion: ctx.reducedMotion,
+        callbacks: {
+          onSelectNode: (nodeId) =>
+            dispatch({ type: "VIEWPORT_CLICK_NODE", nodeId }),
+          onHoverNode: (nodeId) => hoverNode(nodeId),
+          onOrientationChange: (orientation) => setOrientation(orientation),
+          onContextLost: (reason) => {
+            setContextLost(true);
+            setError(reason);
+          },
+          onContextRestored: () => {
+            setContextLost(false);
+            setError(null);
+          },
+          onError: (message) => setError(message),
+          onNodeDragEnd: (nodeId, offset) =>
+            dispatch({
+              type: "COMMIT_NODE_OFFSET",
+              nodeId,
+              dx: offset.dx,
+              dz: offset.dz,
+            }),
+        },
+      });
+
+      if (!mounted) {
+        setWebglUnavailable(true);
+        renderer.dispose();
+        rendererRef.current = null;
+        return;
+      }
+
+      setWebglUnavailable(false);
+      renderer.setDocument(ctx.document, ctx.activeLayout);
+      renderer.setOrientation(ctx.orientation, ctx.reducedMotion);
+      renderer.setSelection({
+        selectedNodeId: ctx.selectedNodeId,
+        hoveredNodeId: ctx.hoveredNodeId,
+        visibleTiers: ctx.visibleTiers,
+        visibleGraphIds: ctx.visibleGraphIds,
+        orientation: ctx.orientation,
+      });
+      renderer.setPointerToolMode?.(
+        ctx.editorMode === "move-xz" ? "move-xz" : "orbit",
+      );
+
+      observer =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver((entries) => {
+              const entry = entries[0];
+              if (entry) {
+                renderer.resize(entry.contentRect.width, entry.contentRect.height);
+              }
+            })
+          : null;
+      observer?.observe(container);
+    };
+
+    const maybeRenderer = createRenderer();
+    if (maybeRenderer instanceof Promise) {
+      void maybeRenderer.then(attachRenderer).catch((err: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        const detail = err instanceof Error ? err.message : String(err);
+        setWebglUnavailable(true);
+        setError(`Failed to initialize 3D renderer: ${detail}`);
+      });
+    } else {
+      attachRenderer(maybeRenderer);
     }
 
-    setWebglUnavailable(false);
-    renderer.setDocument(state.document, activeLayout);
-    renderer.setOrientation(state.orientation, state.reducedMotion);
-    renderer.setSelection({
-      selectedNodeId: state.selectedNodeId,
-      hoveredNodeId: state.hoveredNodeId,
-      visibleTiers: state.visibleTiers,
-      visibleGraphIds: state.visibleGraphIds,
-      orientation: state.orientation,
-    });
-
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-              renderer.resize(entry.contentRect.width, entry.contentRect.height);
-            }
-          })
-        : null;
-    observer?.observe(container);
-
     return () => {
+      cancelled = true;
       observer?.disconnect();
-      renderer.dispose();
-      rendererRef.current = null;
+      if (rendererRef.current) {
+        rendererRef.current.dispose();
+        rendererRef.current = null;
+      }
     };
     // Mount once per createRenderer factory; subsequent updates flow through dedicated effects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -401,7 +443,30 @@ export function VisualizerShell({
 
   useEffect(() => {
     orientationRef.current = state.orientation;
-  }, [state.orientation]);
+    latestMountContextRef.current = {
+      document: state.document,
+      activeLayout,
+      orientation: state.orientation,
+      reducedMotion: state.reducedMotion,
+      selectedNodeId: state.selectedNodeId,
+      hoveredNodeId: state.hoveredNodeId,
+      visibleTiers: state.visibleTiers,
+      visibleGraphIds: state.visibleGraphIds,
+      editorMode: state.editorMode,
+      rendererTheme,
+    };
+  }, [
+    state.document,
+    activeLayout,
+    state.orientation,
+    state.reducedMotion,
+    state.selectedNodeId,
+    state.hoveredNodeId,
+    state.visibleTiers,
+    state.visibleGraphIds,
+    state.editorMode,
+    rendererTheme,
+  ]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
