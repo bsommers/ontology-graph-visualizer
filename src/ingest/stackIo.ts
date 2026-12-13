@@ -40,6 +40,13 @@ const STANDARD_PREFIXES: Readonly<Record<string, string>> = {
   xsd: "http://www.w3.org/2001/XMLSchema#",
   sh: "http://www.w3.org/ns/shacl#",
   dcterms: "http://purl.org/dc/terms/",
+  bfo: "http://purl.obolibrary.org/obo/",
+  iao: "http://purl.obolibrary.org/obo/",
+  cco: "https://www.commoncoreontologies.org/",
+  swo: "http://www.ebi.ac.uk/swo/",
+  prov: "http://www.w3.org/ns/prov#",
+  uco: "https://ontology.unifiedcyberontology.org/uco/core/",
+  d3f: "http://d3fend.mitre.org/ontologies/d3fend.owl#",
   ogv: OGV_NAMESPACE,
 };
 
