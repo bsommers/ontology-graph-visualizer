@@ -2,6 +2,7 @@
   "name": "ontology-graph-visualizer",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "3D visualization of multiple interconnected graphs for a 4-tier ontology",
   "engines": {

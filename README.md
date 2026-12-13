@@ -52,3 +52,7 @@ python3 scripts/render-brand-kit.py     # regenerate SVG + PNG brand/media kit
 | [docs/MEDIA_KIT.md](docs/MEDIA_KIT.md) | Logos, icons, wallpapers, vinyl die-cut stickers, social media kit |
 
 **Status:** MVP + brand kit + comprehensive documentation complete — all 8 verification tiers passing (`scripts/verify.sh`).
+
+## License
+
+[Apache License 2.0](LICENSE).
