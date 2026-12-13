@@ -2,38 +2,45 @@ sequenceDiagram
     autonumber
     actor User
     participant UI as VisualizerShell & Store
+    participant Model as editorCommands / editorHistory
     participant Ingest as stackIo / stackComposer
     participant Layout as plateTreeLayout
     participant Renderer as OntologySceneRenderer
     participant Camera as CameraController
-    participant Model as ontologyGraph
-    participant Inspector as NodeInspectorPanel
+    participant Inspector as NodeInspector & EditorPanel
 
     User->>UI: Upload file or select default stack
     UI->>Ingest: loadStackFromString(raw) / buildDefaultOntologyStack()
     Ingest->>Ingest: composeStack(stack) & validateSceneDocument(doc)
     Ingest-->>UI: ComposedStackResult (OntologySceneDocument)
-    UI->>Renderer: setDocument(document)
+    UI->>Renderer: setDocument(document, activeLayout)
     Renderer->>Layout: computeSceneLayout(doc, layoutConfig)
     Layout-->>Renderer: SceneLayoutResult (plates, subgraphs, nodes, edges)
     Renderer->>Renderer: buildSceneGraph() & renderFrame()
 
-    User->>Renderer: pointerdown + pointerup (travel <= 4px)
+    User->>Renderer: pointerdown + pointerup (travel <= 4px, orbit mode)
     Renderer->>Camera: isPointerClick(downX, downY, upX, upY, 4)
     Camera-->>Renderer: true (click, not drag)
     Renderer->>Renderer: pickAtScreenPoint(clientX, clientY)
     Renderer-->>UI: callbacks.onSelectNode(nodeId)
     UI->>UI: dispatch(SELECT_NODE) & setSelection()
-    UI->>Inspector: render with selectedNodeId
-    Inspector->>Model: getNodeDetail(document, selectedNodeId)
-    Model-->>Inspector: NodeDetailSnapshot (incoming, outgoing, tierLineage)
-    Inspector-->>User: Display node metadata & navigable links
+    UI->>Inspector: render NodeInspectorPanel + EditorPanel
+
+    User->>Renderer: Drag node in move-xz mode
+    Renderer->>Renderer: Project onto node XZ plane & update InstancedMesh + edges
+    Renderer-->>UI: callbacks.onNodeDragEnd(nodeId, { dx, dz })
+    UI->>Model: pushHistory(COMMIT_NODE_OFFSET) & composeStack()
+
+    User->>UI: Edit node / edge / axiom or press Ctrl+Z
+    UI->>Model: applyEditorOp() / undoHistory()
+    Model-->>UI: Updated stack + composed document
+    UI->>Renderer: setDocument(document, activeLayout)
 
     User->>UI: Press "F" key
     UI->>UI: handleVisualizerKeyDown("f") -> TOGGLE_ORIENTATION
     UI->>Renderer: setOrientation(nextOrientation, reducedMotion)
     loop Flip transition (450ms unless reducedMotion)
         Renderer->>Layout: stepAnimation() -> interpolatePlateElevations(from, to, t)
-        Layout-->>Renderer: Interpolated tier Y elevations
+        Layout-->>Renderer: Interpolated tier Y elevations (XZ offsets preserved)
         Renderer->>Renderer: applyCurrentElevationsToScene() & renderFrame()
     end

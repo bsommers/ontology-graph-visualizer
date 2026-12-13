@@ -1,6 +1,13 @@
-import { OntologySceneRenderer } from "./scene/OntologySceneRenderer";
+import { useCallback } from "react";
 import { VisualizerShell } from "./ui/VisualizerShell";
 
 export function App() {
-  return <VisualizerShell createRenderer={() => new OntologySceneRenderer()} />;
+  const createRenderer = useCallback(async () => {
+    const { OntologySceneRenderer } = await import(
+      "./scene/OntologySceneRenderer"
+    );
+    return new OntologySceneRenderer();
+  }, []);
+
+  return <VisualizerShell createRenderer={createRenderer} />;
 }

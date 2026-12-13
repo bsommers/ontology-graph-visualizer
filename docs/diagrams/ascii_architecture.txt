@@ -7,20 +7,20 @@ ONTOLOGY GRAPH VISUALIZER - TERMINAL ARCHITECTURE SCHEMATICS (<= 100 COLS)
 
   +--------------------+     +------------------------------------------------------------+
   | raw_inputs/        |     | NODE-PURE CORE (Zero DOM / WebGL imports)                  |
-  | (.ttl, .json, etc) |     |                                                            |
-  +---------+----------+     |  +----------------+      +-----------------+                 |
-            |                |  | src/ingest/    |      | src/model/      |                 |
-            v                |  | parseJsonIr    | ---> | ontologyGraph   |                 |
-  +--------------------+     |  | parseTurtleSub |      | stackComposer   |                 |
-  | output/            | <-- |  | stackIo        |      | validateScene   |                 |
-  | (stack-json, ttl,  |     |  | ontologyCatalog|      | getNodeDetail   |                 |
-  |  scene-ir, summary)|     |  +-------+--------+      +--------+--------+                 |
-  +--------------------+     |          |                        |                          |
-                             |          |                        v                          |
+  | (.ttl, .json,      |     |                                                            |
+  |  stack-1.0.0)      |     |  +----------------+      +-----------------+                 |
+  +---------+----------+     |  | src/ingest/    |      | src/model/      |                 |
+            |                |  | parseJsonIr    | ---> | ontologyGraph   |                 |
+            v                |  | parseTurtleSub |      | stackComposer   |                 |
+  +--------------------+     |  | stackIo        |      | editorCommands  |                 |
+  | output/            | <-- |  | ontologyCatalog|      | editorHistory   |                 |
+  | (stack-json, ttl,  |     |  +-------+--------+      +--------+--------+                 |
+  |  scene-ir, summary)|     |          |                        |                          |
+  +--------------------+     |          |                        v                          |
                              |          |               +-----------------+                 |
                              |          |               | src/layout/     |                 |
                              |          |               | plateTreeLayout |                 |
-                             |          |               | computeSceneLay |                 |
+                             |          |               | manualOffsets   |                 |
                              |          |               +--------+--------+                 |
                              |          |                        |                          |
                              |          |   +--------------------+                          |
@@ -29,7 +29,7 @@ ONTOLOGY GRAPH VISUALIZER - TERMINAL ARCHITECTURE SCHEMATICS (<= 100 COLS)
                              |  +----------------------------------------------------+      |
                              |  | src/scene/ (Pure Contracts & Math)                 |      |
                              |  | cameraContract.ts (CameraController, 360-deg quat) |      |
-                             |  | rendererAdapter.ts (RendererAdapter interface seam)|      |
+                             |  | rendererAdapter.ts (RendererAdapter, PointerTool)  |      |
                              |  +------------------------+---------------------------+      |
                              +---------------------------|----------------------------------+
                                                          |
@@ -37,14 +37,16 @@ ONTOLOGY GRAPH VISUALIZER - TERMINAL ARCHITECTURE SCHEMATICS (<= 100 COLS)
   BROWSER / DOM / WEBGL BOUNDARY                         v
   ==================================================================================================
                              +-------------------------------------------------------+
-                             | src/scene/OntologySceneRenderer.ts (Three.js / WebGL) |
-                             | InstancedMesh nodes, Bezier edges, glow, backdrops    |
+                             | src/scene/OntologySceneRenderer.ts (Lazy Vite Chunk)  |
+                             | InstancedMesh, Bezier glow, soft-cloud GLSL + halo,   |
+                             | move-xz horizontal dragging, Normal/Additive blending |
                              +---------------------------^---------------------------+
                                                          | RendererAdapter
                              +---------------------------v---------------------------+
                              | src/ui/ + lumagrid (ThemeProvider, WidgetContainer)   |
-                             | VisualizerShell, useVisualizerStore,                  |
-                             | NodeInspectorPanel, StackManagerPanel, TierAnalytics  |
+                             | App (async import), VisualizerShell,                  |
+                             | useVisualizerStore, NodeInspectorPanel, EditorPanel,  |
+                             | StackManagerPanel, TierAnalyticsPanel                 |
                              +-------------------------------------------------------+
 
   Import Rule: model -> none | ingest,layout -> model | scene -> model,layout | ui -> all + lumagrid
@@ -65,28 +67,29 @@ ONTOLOGY GRAPH VISUALIZER - TERMINAL ARCHITECTURE SCHEMATICS (<= 100 COLS)
   * computePlateElevations(orientation, s=120) sets fixed Y plates per tier.
   * interpolatePlateElevations(from, to, t, s) eases Y over FLIP_ANIMATION_DURATION_MS = 450 ms
     (instant snap when reducedMotion === true).
+  * manualOffsets shift node XZ post-thickness while preserving Y elevation across flips.
   * Edges classified by classifyEdge(): intra-graph | inter-graph | cross-tier (3D cubic Bezier).
 
 
-3. INPUT -> CAMERA CONTROLLER & RENDERER -> NODE INSPECTOR PIPELINE
+3. INPUT -> CAMERA CONTROLLER & RENDERER -> INSPECTOR / EDITOR PIPELINE
 ----------------------------------------------------------------------------------------------------
 
-  +---------------------------+    Pointer <= 4px (CLICK_DRAG_THRESHOLD_PX) / Keys
+  +---------------------------+    Pointer <= 4px / move-xz / Click-to-Link
   | Pointer & Keyboard Input  |---------------------------------------------------+
   +-------------+-------------+                                                   |
                 |                                                                 v
                 | Drag (>4px), Wheel, WASD, Arrows, Q/E, 0, 1..5, R   +---------------------------+
                 v                                                     | OntologySceneRenderer     |
   +---------------------------+                                       | - pickAtScreenPoint()     |
-  | CameraController          |  WorldCameraTransform (pos,target,up) | - filament glow +         |
-  | (360-deg Quaternion Math) |-------------------------------------->|   BackdropMode            |
-  | - rotate() (full 360 Y/X) |                                       |   (solid | space | sky)   |
-  | - pan()    (camera basis) |                                       | - callbacks.onSelectNode  |
+  | CameraController          |  WorldCameraTransform (pos,target,up) | - soft-cloud GLSL + halo  |
+  | (360-deg Quaternion Math) |-------------------------------------->| - move-xz XZ ray drag     |
+  | - rotate() (full 360 Y/X) |                                       | - onSelectNode /          |
+  | - pan()    (camera basis) |                                       |   onNodeDragEnd           |
   | - tilt()   (roll +-180)   |                                       +-------------+-------------+
   | - zoom()   (40..3000)     |                                                     |
   +---------------------------+                                                     v
                                                                       +---------------------------+
-  +---------------------------+    getNodeDetail(doc, selectedNodeId) | useVisualizerStore        |
-  | NodeInspectorPanel        | <-------------------------------------| SELECT_NODE(nodeId)       |
-  | (lumagrid WidgetContainer)|    incoming / outgoing / tierLineage  | HOVER_NODE(nodeId)        |
+  +---------------------------+    editorCommands + editorHistory     | useVisualizerStore        |
+  | NodeInspectorPanel /      | <-----------------------------------> | SELECT_NODE / APPLY_OP /  |
+  | EditorPanel (WidgetCont.) |    incoming / outgoing / tierLineage  | COMMIT_NODE_OFFSET / UNDO |
   +---------------------------+                                       +---------------------------+

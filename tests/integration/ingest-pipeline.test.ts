@@ -327,4 +327,77 @@ describe("Turtle ingest & JSON-IR export round-trip pipeline (TC-13)", () => {
       new Set(origDoc.graphs.map((g) => g.id)),
     );
   });
+
+  it("supports CLI --sample-stack, stack-bundle input round-trips (including manualOffsets), and --format outputs", async () => {
+    const workDir = createTempDir();
+    const stackOut = pathMod.join(workDir, "sample-stack.json");
+    const stackExit = await runExportCli(["--sample-stack", stackOut]);
+    expect(stackExit).toBe(0);
+
+    const loadedBundle = loadStackFromString(fsMod.readFileSync(stackOut, "utf8"));
+    expect(loadedBundle.ok).toBe(true);
+    if (!loadedBundle.ok) return;
+
+    const stackWithOffsets = {
+      ...loadedBundle.value,
+      manualOffsets: {
+        "inst:Room_204": { dx: 12.5, dz: -8.25 },
+      },
+    };
+    const bundleWithOffsetsPath = pathMod.join(workDir, "bundle-with-offsets.json");
+    fsMod.writeFileSync(bundleWithOffsetsPath, dumpStack(stackWithOffsets, "stack-json"), "utf8");
+
+    const reExportedStackPath = pathMod.join(workDir, "reexported-stack.json");
+    const sceneIrOutPath = pathMod.join(workDir, "from-bundle-scene.json");
+    const turtleOutPath = pathMod.join(workDir, "from-bundle.ttl");
+    const summaryOutPath = pathMod.join(workDir, "from-bundle-summary.txt");
+
+    expect(
+      await runExportCli([
+        bundleWithOffsetsPath,
+        reExportedStackPath,
+        "--format",
+        "stack-json",
+      ]),
+    ).toBe(0);
+    const reloadedWithOffsets = loadStackFromString(
+      fsMod.readFileSync(reExportedStackPath, "utf8"),
+    );
+    expect(reloadedWithOffsets.ok).toBe(true);
+    if (reloadedWithOffsets.ok) {
+      expect(reloadedWithOffsets.value.manualOffsets).toEqual({
+        "inst:Room_204": { dx: 12.5, dz: -8.25 },
+      });
+    }
+
+    expect(await runExportCli([bundleWithOffsetsPath, "--output", sceneIrOutPath])).toBe(0);
+    const sceneIrParsed = parseJsonIr(fsMod.readFileSync(sceneIrOutPath, "utf8"));
+    expect(sceneIrParsed.ok).toBe(true);
+    if (sceneIrParsed.ok) {
+      expect(sceneIrParsed.value.nodes.length).toBe(
+        composeStack(stackWithOffsets).document.nodes.length,
+      );
+    }
+
+    expect(
+      await runExportCli([
+        bundleWithOffsetsPath,
+        turtleOutPath,
+        "--format",
+        "turtle",
+        "--include-ogv-metadata",
+      ]),
+    ).toBe(0);
+    const turtlePayload = fsMod.readFileSync(turtleOutPath, "utf8");
+    expect(turtlePayload).toContain("@prefix ogv:");
+    expect(loadStackFromString(turtlePayload).ok).toBe(true);
+
+    expect(
+      await runExportCli([bundleWithOffsetsPath, summaryOutPath, "--format", "summary"]),
+    ).toBe(0);
+    expect(fsMod.readFileSync(summaryOutPath, "utf8")).toContain("Tier 1 - BFO / Foundation");
+
+    expect(await runExportCli(["--sample", "--format", "invalid-format"])).toBe(2);
+    expect(await runExportCli(["--unknown-flag"])).toBe(2);
+  });
 });
