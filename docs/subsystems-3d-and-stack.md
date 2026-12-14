@@ -50,9 +50,9 @@ Given identical `OntologySceneDocument` and `LayoutConfig` (`orientation: "tier4
 `OntologySceneRenderer` implements `RendererAdapter` and builds the interactive 3D scene graph inside `contentGroup` and `backdropGroup`.
 
 ### Scene Primitives
-- **Tier Plates & Labels:** Translucent `BoxGeometry` slabs (`PLATE_THICKNESS = 2`, `opacity: 0.14`) with `EdgesGeometry` borders and `CanvasTexture` `Sprite` labels (`768x112`) positioned along the front-left edge.
-- **Subgraph Pads:** Recessed pads (`SUBGRAPH_THICKNESS = 0.8`, `opacity: 0.22`) showing `graphId` regions per tier.
-- **Instanced Nodes:** Grouped into one `THREE.InstancedMesh` per `NodeKind` (`class` -> `SphereGeometry`, `property` -> `OctahedronGeometry`, `shape` -> `BoxGeometry`, `event` -> `ConeGeometry`, `subgraph` -> `CylinderGeometry`, `instance` -> `IcosahedronGeometry`), updated via `setMatrixAt` and `setColorAt` for selection (`1.4x`), hover (`1.25x`), related (`1.15x`), and dimmed states.
+- **Tier Plates & Labels:** Translucent `BoxGeometry` slabs (`PLATE_THICKNESS = 2`, `opacity: 0.14`) in rectangular mode, or radial/Fresnel soft-cloud GLSL `ShaderMaterial` lenticular plates (`SOFT_CLOUD_VERTEX_SHADER`, `SOFT_CLOUD_FRAGMENT_SHADER`, plus outer `plateHalo` ring via `SOFT_CLOUD_HALO_FRAGMENT_SHADER`) with `EdgesGeometry` / `LineLoop` borders and `CanvasTexture` `Sprite` labels (`768x112`).
+- **Subgraph Pads:** Recessed rectangular pads or elliptical soft-cloud `ShaderMaterial` regions (`SOFT_SUBGRAPH_FRAGMENT_SHADER`) showing `graphId` regions per tier.
+- **Instanced Nodes & `move-xz` Dragging:** Grouped into one `THREE.InstancedMesh` per `NodeKind` (`class` -> `SphereGeometry`, `property` -> `OctahedronGeometry`, `shape` -> `BoxGeometry`, `event` -> `ConeGeometry`, `subgraph` -> `CylinderGeometry`, `instance` -> `IcosahedronGeometry`), updated in place via `setMatrixAt` and `setColorAt` for selection (`1.4x`), hover (`1.25x`), related (`1.15x`), dimmed states, and `"move-xz"` horizontal `THREE.Plane` ray-projected dragging (`manualOffsets` + `computeBoundingBox()`/`computeBoundingSphere()`).
 - **Curved Edges & Tubular Neon Filament Glow:**
   - Each edge creates a 21-vertex (`EDGE_SEGMENTS = 20`) `THREE.Line` (`LineDashedMaterial` for `inter-graph`, `LineBasicMaterial` for `intra-graph` and `cross-tier`) plus a `GLOW_RADIAL_SEGMENTS = 6` tubular `THREE.Mesh` sheath (`glowRadius = 2.4` for `cross-tier`, `1.75` otherwise).
   - The custom GLSL `FILAMENT_GLOW_FRAGMENT_SHADER` computes view-facing rim falloff:
@@ -61,7 +61,7 @@ Given identical `OntologySceneDocument` and `LayoutConfig` (`orientation: "tier4
     float emanation = pow(facing, 2.35) * uOpacity;
     gl_FragColor = vec4(uColor, emanation);
     ```
-  - Blending switches dynamically between `THREE.AdditiveBlending` (`space` / dark) and `THREE.NormalBlending` (`sky` / `light`).
+  - Blending switches dynamically between `THREE.AdditiveBlending` (`space` / dark) and `THREE.NormalBlending` (`sky` / `light`) across both filament glow and soft-cloud shaders.
 
 ### Procedural Backdrops & GPU Lifecycle
 - **Procedural Domes (`BACKDROP_DOME_RADIUS = 2600`):** `"space"` generates a `1024x512` seeded nebula `CanvasTexture` plus `420` `THREE.Points` stars; `"sky"` generates a blue sky gradient with `42` layered diffuse cloud puffs. Both domes disable raycasting (`raycast = () => {}`).
@@ -81,9 +81,10 @@ Given identical `OntologySceneDocument` and `LayoutConfig` (`orientation: "tier4
 ### Module Parsing (`src/ingest/moduleLoader.ts`)
 - **`parseOntologyModule(raw, targetTier, options?)`:** Auto-detects JSON-IR vs Turtle `.ttl`, validates under `DEFAULT_INGEST_LIMITS`, separates stub ancestor references (`node.tier < targetTier` with no outgoing edges, properties, description, or constraints) into `externalLinks`, and promotes remaining entities to `targetTier` inside a clean `OntologyLayerModule`.
 
-### Stack Serialization & Multi-Format Export (`src/ingest/stackIo.ts`)
+### Stack Serialization, Editor Commands & Multi-Format Export (`stackIo.ts`, `editorCommands.ts`, `editorHistory.ts`)
 - **Schema Versions:**
   - **`OntologySceneDocument` (`schemaVersion: "1.0.0"`):** Flat scene document consumed by `parseJsonIr`, `serializeSceneDocument`, `computeSceneLayout`, and `OntologySceneRenderer`.
-  - **`OntologyStackBundle` (`schemaVersion: "stack-1.0.0"`):** Modular wrapper `{ schemaVersion: "stack-1.0.0", stack: OntologyStackState }` emitted by `saveStackToJson(stack)`.
+  - **`OntologyStackBundle` (`schemaVersion: "stack-1.0.0"`):** Modular wrapper `{ schemaVersion: "stack-1.0.0", stack: OntologyStackState }` emitted by `saveStackToJson(stack)`, preserving `manualOffsets?: Record<string, NodeOffsetXZ>`.
 - **`loadStackFromString(raw, limits?)`:** Enforces UTF-8 `maxPayloadBytes` upfront, then loads `"stack-1.0.0"` bundles directly (composing and validating under `maxNodes`/`maxEdges`), falls back to `parseJsonIr` + `extractStackFromDocument` for `"1.0.0"` Scene IR JSON, or parses `.ttl` via `parseTurtleSubset` + `extractStackFromDocument`.
-- **`dumpStack(stack, format)`:** Emits `"stack-json"`, `"scene-ir"`, `"turtle"` (canonical `@prefix` headers + Turtle blocks), or `"summary"` (human-readable tier & module breakdown).
+- **`dumpStack(stack, format, options?)`:** Emits `"stack-json"`, `"scene-ir"`, `"turtle"` (canonical `@prefix` headers + optional `ogv:tier` / `ogv:graphId` / `ogv:nodeKind` metadata when `includeOgvMetadata: true`), or `"summary"` (human-readable tier & module breakdown).
+- **`editorCommands.ts` & `editorHistory.ts`:** Pure transactional CRUD (`applyEditorOp`, `applyTransaction`, `previewDeleteNodeImpact`, `previewDeleteSubgraphImpact`) backed by an immutable snapshot stack (`DEFAULT_HISTORY_MAX_DEPTH = 100`, `DEFAULT_COALESCE_WINDOW_MS = 600`).

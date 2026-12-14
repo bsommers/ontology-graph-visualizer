@@ -17,13 +17,15 @@ pnpm install
 | Command | Underlying Action | Purpose |
 | --- | --- | --- |
 | `pnpm run dev` | `vite` | Start local Vite dev server (default `http://localhost:5173/`) |
-| `pnpm run build` | `tsc --noEmit && vite build` | Typecheck and build production bundle into `dist/` |
+| `pnpm run build` | `tsc --noEmit && vite build` | Typecheck and build chunk-split production bundle into `dist/` |
+| `pnpm run build:pages` | `esbuild site-src/md-viewer.ts ...` | Bundle GitHub Pages Markdown viewer into `docs/assets/js/` |
+| `pnpm run export-ir` | `node scripts/run-export-ir.mjs` | Run JSON-IR / stack-bundle / Turtle CLI exporter |
 | `pnpm run preview` | `vite preview` | Preview the built `dist/` bundle locally |
 | `pnpm run typecheck` | `tsc --noEmit` | Strict TypeScript verification |
 | `pnpm run lint` | `eslint . --max-warnings 0` | Zero-warning ESLint gate |
 | `pnpm run test` | `vitest run` | Run all Vitest suites once |
 | `pnpm run test:watch` | `vitest` | Interactive watch mode |
-| `pnpm run verify` | `bash scripts/verify.sh` | Run all 16 verification stages across all tiers |
+| `pnpm run verify` | `bash scripts/verify.sh` | Run all 23 verification stages across all tiers |
 | `pnpm run verify:quick` | `bash scripts/verify.sh --quick` | Fast pre-commit gate (`lint`, `smoke`, `unit`) |
 
 Per-tier `package.json` test shortcuts:
@@ -78,35 +80,38 @@ Per-tier `package.json` test shortcuts:
 
 - `lint` (`lint`)
 - `smoke:scaffold` (`smoke`)
-- `unit:camera-contract`, `unit:graph-model`, `unit:hospitality-sample`, `unit:plate-layout`, `unit:stack-composer` (`unit`)
-- `integration:brand-assets`, `integration:ingest-pipeline`, `integration:inspector-ui` (`integration`)
+- `unit:camera-contract`, `unit:editor-commands`, `unit:editor-history`, `unit:graph-model`, `unit:hospitality-sample`, `unit:plate-layout`, `unit:saas-devops-stack`, `unit:stack-composer`, `unit:turtle-roundtrip` (`unit`)
+- `integration:brand-assets`, `integration:ingest-pipeline`, `integration:editor-ui`, `integration:inspector-ui`, `integration:pages-site` (`integration`)
 - `system:visualizer-e2e` (`system`)
-- `perf:layout-budget` (`perf`)
+- `perf:editor-budget`, `perf:layout-budget` (`perf`)
 - `stress:navigation-flip` (`stress`)
 - `torture:webgl-lifecycle` (`torture`)
 - `security:ingest-bounds`, `security:model-bounds` (`security`)
 
-## 4. JSON-IR Export CLI (`scripts/export-ir.ts`)
+## 4. JSON-IR & Stack-Bundle Export CLI (`scripts/run-export-ir.mjs` / `scripts/export-ir.ts`)
 
-`scripts/export-ir.ts` converts either the built-in Hospitality 4-tier sample or an external `.ttl` / `.turtle` / `.json` ontology into canonical, 2-space-indented `OntologySceneDocument` JSON (`schemaVersion: "1.0.0"`).
+`scripts/export-ir.ts` (invoked via `node scripts/run-export-ir.mjs` or `pnpm run export-ir`) converts built-in samples (`--sample`, `--sample-stack`) or external `.ttl` / `.turtle` / Scene IR `.json` / `stack-1.0.0` bundle `.json` inputs into `scene-ir`, `stack-json`, `turtle`, or `summary` outputs.
 
 ### Usage
 
-Node.js >= 22 supports running TypeScript directly with `--experimental-strip-types` (or via `node` on v22.18+/v24+):
-
 ```bash
-node --experimental-strip-types scripts/export-ir.ts --help
-node --experimental-strip-types scripts/export-ir.ts --sample
-node --experimental-strip-types scripts/export-ir.ts --sample output/hospitality-4tier.json
-node --experimental-strip-types scripts/export-ir.ts raw_inputs/my-ontology.ttl output/my-ontology.json
+pnpm run export-ir --help
+pnpm run export-ir --sample output/hospitality-4tier.json
+pnpm run export-ir --sample-stack output/hospitality-stack.json
+node scripts/run-export-ir.mjs output/hospitality-stack.json --format turtle --include-ogv-metadata
+node scripts/run-export-ir.mjs raw_inputs/saas-cloud-devsecops-4tier.stack.json --format summary
 ```
 
 ### Flags, Defaults & Exit Codes
 
-- **No args or `--sample [output.json]`:** Exports `buildHospitalitySampleDocument()` to `output/hospitality-4tier.json` (or the specified `[output.json]` path).
-- **`<input.ttl|json> [output.json]`:** Reads `<input>` as UTF-8, dispatches `.ttl`/`.turtle` to `parseTurtleSubset` or `.json` to `parseJsonIr`, and writes serialized JSON-IR.
+- **No args or `--sample [output]`:** Exports `buildHospitalitySampleDocument()` (default format `scene-ir` -> `output/hospitality-4tier.json`).
+- **`--sample-stack [output]`:** Exports `buildDefaultOntologyStack()` (default format `stack-json` -> `output/hospitality-stack.json`).
+- **`<input.ttl|json> [output]`:** Auto-detects `.ttl`/`.turtle`, `stack-1.0.0` bundle `.json` (preserving `manualOffsets`), or Scene IR `.json`.
+- **`--format <scene-ir|stack-json|turtle|summary>` / `-f`:** Selects output serialization format.
+- **`--include-ogv-metadata`:** Emits `ogv:tier`, `ogv:graphId`, and `ogv:nodeKind` triples in `turtle` output.
+- **`--output <path>` / `-o <path>`:** Explicit output file path.
 - **`--help` / `-h`:** Prints usage and exits `0`.
-- **Exit codes:** `0` on success, `1` on parse/read/write failure, `2` on unknown flag or unsupported input extension.
+- **Exit codes:** `0` on success, `1` on parse/read/write failure, `2` on unknown flag, unknown format, or unsupported input extension.
 
 ## 5. Brand & Media Kit Generator (`scripts/render-brand-kit.py`)
 

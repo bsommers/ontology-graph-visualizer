@@ -1,31 +1,28 @@
 ---
-status: COMPLETE — BFO 2020 & SaaS/Cloud/DevSecOps/AI 4-tier ontology stack, catalog presets, raw_inputs exports, and UI switcher verified and merged to main
+status: COMPLETE — GitHub Pages neon-grid showcase, full-fidelity Markdown viewer, 7-chapter User Manual, and neon-grid graphic examples verified and merged to main
 next: `bash scripts/verify.sh --quick`
 ---
 
-# Checkpoint — Ontology Graph Visualizer — 2026-12-13
+# Checkpoint — Ontology Graph Visualizer — 2026-12-14
 
-**Status:** COMPLETE — BFO 2020 + CCO/IAO/SWO/PROV-O/UCO/D3FEND + Cloud/CI-CD/SecScan/Ops/SOC-CIRT/SaaS + VPC/K8s/Istio/Envoy/MCP/LiteLLM 4-tier ontology stack verified (`PASS 22/22 16s`, clean production build, headless Chrome SwiftShader WebGL check passed with `0` errors) and merged to `main`  
-**Branch / Sync:** `main` (`bsommers/ontology-graph-visualizer`)
+**Status:** COMPLETE — GitHub Pages showcase (`docs/index.html` + `docs/.nojekyll`), full-fidelity `esbuild` Markdown viewer (`site-src/md-viewer.ts`), 7-chapter User Manual (`docs/usermanual/`), and neon-grid graphic examples (`docs/assets/examples/*.svg`) verified (`PASS 23/23 17s`, clean production build, headless Chromium Markdown fidelity & XSS smoke test passed) and merged to `main`  
+**Branch / Sync:** `main` (`bsommers/ontology-graph-visualizer`, public repo + GitHub Pages on `main` `/docs`)
 
 ## Done (with evidence)
-- **Soft-Cloud Shaders & Halo (`PR #1` → `44d01c4`):** Soft-cloud GLSL shaders, `plateHalo`, and `NormalBlending`/`AdditiveBlending` theme switching in `OntologySceneRenderer.ts`.
-- **Phase 4 Polish (`PR #2` → `bd8b1e8`):** `scripts/export-ir.ts` stack-bundle CLI support, Three.js dynamic chunk splitting (`three-core`, `three-engine`, `vendor-react`), and refreshed `docs/architecture.md` + `docs/diagrams/*`.
-- **BFO 2020 & SaaS/Cloud/DevSecOps/AI 4-Tier Ontology Stack (`feat/saas-devops-bfo2020-ontologies`):**
-  - `src/ingest/saasDevOpsStack.ts`: Built a 15-subgraph, 127-node, 218-edge (`0` pruned) 4-tier ontology stack:
-    - **Tier 1 (`bfo-2020`):** BFO 2020 (ISO/IEC 21838-2) with canonical OBO PURLs (`bfo:BFO_0000001`..`BFO_0000040`).
-    - **Tier 2 (`cco-software-bridge`, `iao-swo-middle`, `provo-sdlc-middle`, `uco-d3fend-middle`):** CCO 2.0, IAO & Software Ontology (SWO), W3C PROV-O, and UCO & MITRE D3FEND.
-    - **Tier 3 (6 domain modules + SHACL gates):** `cloud-infra-domain`, `cicd-deploy-domain`, `secscan-appsec-domain`, `ops-oncall-domain`, `soc-cirt-domain`, `saas-dev-vertical`.
-    - **Tier 4 (4 operational KGs):** `kg-cloud-network` (VPCs, subnets, EKS, Istio, Envoy, Kong API gateway), `kg-microservices-ai` (LiteLLM AI gateway, 3 MCP servers, microservices, tenant portal), `kg-cicd-secscan` (Git, CI run, SAST/Trivy, SBOM, Cosign, ArgoCD canary), `kg-ops-soc-cirt` (SLO, PagerDuty escalation/page, SIEM rule, CIRT case, Envoy/Istio containment).
-  - `src/ingest/ontologyCatalog.ts`, `src/ui/StackManagerPanel.tsx`, `src/ingest/stackIo.ts`, `src/ingest/turtleLoader.ts`, `src/index.ts`: Added `ONTOLOGY_STACK_PRESETS`, catalog entries for all new Tier 1–3 modules, canonical Turtle `@prefix` IRIs, heuristic prefix mappings, and a one-click `Load SaaS Cloud, DevSecOps & AI (BFO 2020)` preset button in `StackManagerPanel`.
-  - `raw_inputs/` (gitignored locally, indexed in `raw_inputs/README.md`): Exported and validated `saas-cloud-devsecops-4tier.stack.json`, `saas-cloud-devsecops-4tier.ttl`, and 4 per-tier `.ttl` modules (`tier1-bfo2020.ttl`, `tier2-cco-iao-swo-provo-d3fend.ttl`, `tier3-cloud-cicd-secscan-ops-soc-saas.ttl`, `tier4-vpc-k8s-istio-envoy-mcp-litellm.ttl`).
-  - `tests/unit/saas-devops-stack.test.ts` & `tests/integration/inspector-ui.test.tsx`: Verified composition, validation, BFO 2020 PURLs, cross-tier lineage, JSON/Turtle round-trip, finite 3D layout, and UI preset button.
+- **Soft-Cloud Shaders & Halo (`PR #1` → `44d01c4`), Phase 4 Polish (`PR #2` → `bd8b1e8`), & BFO 2020 SaaS/DevSecOps Stack (`PR #3` → `7dbc082`):** Merged to `main`.
+- **GitHub Pages Site, User Manual & Graphic Showcase (`feat/github-pages-site`):**
+  - `site-src/md-viewer.ts`, `docs/assets/js/md-viewer.js`, `docs/assets/css/{github-markdown-dark.css,hljs.css,katex.min.css,fonts/*}`: Pinned, offline-bundled (`esbuild` ESM + split Mermaid chunks) full-fidelity Markdown viewer supporting GFM tables/tasks/strikethrough, TOC, footnotes, alerts, syntax-highlighted code with copy buttons, Mermaid, KaTeX, YAML front matter, DOMPurify sanitization, relative `.md`/image rewriting, and View raw / Download / GitHub / Copy controls (`normalizeDocPath` rejects leading `/` and `..` traversal).
+  - `docs/index.html` & `docs/.nojekyll`: Obsidian-black (`#050811`) + neon cyan (`#00e5ff`) cyber-grid showcase with hero metrics, SVG/PNG graphic gallery & lightbox, searchable capability/ontology explorer, quickstart recipes, and `#md-viewer` Docs Hub.
+  - `docs/assets/examples/*.svg`: Added 3 self-contained neon-grid workflow/architecture SVGs (`four-tier-saas-architecture.svg`, `editor-and-drag-workflow.svg`, `cli-export-and-verify-flow.svg`).
+  - `docs/usermanual/` (`README.md` + `01`–`07`) & synchronized `README.md`, `docs/README.md`, `docs/purpose.md`, `docs/architecture.md`, `docs/running.md`, `docs/how-to.md`, `docs/subsystems-3d-and-stack.md`.
+  - `scripts/run-export-ir.mjs` & `package.json` (`export-ir`, `build:pages`): Direct CLI execution wrapper for `scripts/export-ir.ts` without shadowing extensionless TS imports.
+  - `tests/integration/pages-site.test.ts`: Validates `docs/.nojekyll`, OpenGraph tags, local asset/doc link integrity in `docs/index.html`, neon-grid SVG examples, User Manual chapters, and `md-viewer` path/front-matter helpers.
 - **Verification:**
-  - `bash scripts/verify.sh && pnpm run build` → `PASS 22/22 16s`, clean `vite build` (`273ms`, `0` warnings)
-  - Live headless Chrome SwiftShader WebGL check clicking `Stack & KGs` → `Load SaaS Cloud, DevSecOps & AI (BFO 2020)` → `Analytics` → canvas rendered (`564x634`) with `0` console/page errors
+  - `pnpm run build:pages && bash scripts/verify.sh && pnpm run build` → `PASS 23/23 17s`, clean `vite build` (`160ms`, `0` warnings)
+  - Headless Chromium Playwright fidelity smoke test against `md-fidelity-fixture.md`, `architecture.md` (3 Mermaid SVGs), and `usermanual/04-interactive-editor-and-xz-drag.md` (subfolder image resolution) → all checks passed (`0` page errors, `0` unexpected HTTP errors, `0` dialogs, `window.PWNED === undefined`, traversal blocked)
 
 ## Working Tree & Background Processes
-- Clean after PR merge; no background servers or daemons running.
+- Clean on `main` after PR merge. (Note: `vite --host 0.0.0.0 --port 5173` LAN dev server may still be running in background if started in the session.)
 
 ## Next steps (exact commands, in order)
 1. `bash scripts/verify.sh --quick` (confirm green baseline in fresh session)

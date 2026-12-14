@@ -1,0 +1,1 @@
+import{Z as s}from"./chunk-RGDDLD4V.js";import{d as e}from"./chunk-URWVEGAM.js";import{a as n}from"./chunk-OIDPAYYJ.js";var a=n(t=>{let{securityLevel:c}=s(),o=e("body");if(c==="sandbox"){let m=e(`#i${t}`).node()?.contentDocument??document;o=e(m.body)}return o.select(`#${t}`)},"selectSvgElement");export{a};

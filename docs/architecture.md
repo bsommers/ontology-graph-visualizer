@@ -2,6 +2,9 @@
 
 The application follows a strict **5-layer unidirectional architecture** with a hard boundary between the **Node-pure core** (zero DOM or WebGL imports) and the **Browser / WebGL UI boundary**.
 
+![4-Tier Ontology Architecture and Crown/Roots Elevation](assets/examples/four-tier-saas-architecture.svg)
+*Four-tier plate architecture, Crown ↔ Roots flip elevations, and runtime bounds.*
+
 ## 1. Five-Layer Unidirectional Module Graph
 
 Allowed internal imports flow strictly downward toward `src/model/`:
