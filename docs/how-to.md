@@ -87,11 +87,16 @@ The `CameraController` uses unit quaternion composition so you can tumble contin
 
 ---
 
-## Recipe 7: Export JSON-IR & Verify Locally Before Committing
+## Recipe 7: Export JSON-IR / Stack Bundles & Verify Locally
 
-1. Export the default sample or a Turtle file in `raw_inputs/` to `output/`:
+![CLI Export, Vite Chunk Splitting, and Verification Gate](assets/examples/cli-export-and-verify-flow.svg)
+*CLI export options, Vite/Rolldown chunk splitting, and 22-stage verification gate.*
+
+1. Export the default sample, a `stack-1.0.0` bundle, or a Turtle file in `raw_inputs/` to `output/`:
    ```bash
-   node --experimental-strip-types scripts/export-ir.ts --sample output/hospitality-4tier.json
+   pnpm run export-ir --sample output/hospitality-4tier.json
+   pnpm run export-ir --sample-stack output/hospitality-stack.json
+   node scripts/run-export-ir.mjs output/hospitality-stack.json --format turtle --include-ogv-metadata
    ```
 2. Run the fast verification gate before every commit:
    ```bash
@@ -102,6 +107,27 @@ The `CameraController` uses unit quaternion composition so you can tumble contin
    bash scripts/verify.sh && pnpm run build
    ```
 4. If any stage fails, inspect only the named excerpt file (e.g., `target/verify/unit_graph-model/fail.txt`) and re-run just failed stages with `bash scripts/verify.sh --failed`.
+
+---
+
+## Recipe 8: Interactive Editing, Click-to-Link, Source Tab & `move-xz` 3D Dragging
+
+![Interactive Editor, Click-to-Link & XZ Drag Workflow](assets/examples/editor-and-drag-workflow.svg)
+*Pure transactional CRUD, Click-to-Link, Source editor, and horizontal XZ plate-constrained dragging.*
+
+1. Open the **`Editor`** tab (`EditorPanel.tsx`) to create, rename, or update nodes, edges, properties, and SHACL constraints.
+2. Upper-tier (**Tier 1–2**) edits are locked by default; toggle **`Unlock Upper Tiers (T1–T2)`** when editing foundational or middle-tier classes.
+3. Click **`Pick Source -> Target in 3D`** to wire edges by clicking source and target nodes directly in the 3D scene.
+4. Open the inline **`Source`** sub-tab to inspect or edit live `stack-1.0.0` JSON or Turtle (`.ttl`, with optional **`Include OGV tier/graph metadata`**).
+5. Click **`Move XZ`** (`"move-xz"` pointer mode) to drag nodes horizontally across their tier plate (`manualOffsets`), preserving `Y` across Crown ↔ Roots flips. Press **`Escape`** to exit or **`Ctrl+Z` / `Ctrl+Shift+Z`** to undo/redo.
+
+---
+
+## Recipe 9: Load the BFO 2020 SaaS, Cloud, DevSecOps & AI Stack
+
+1. Open the **`Stack & KGs`** tab (`StackManagerPanel`).
+2. Click **`Load SaaS Cloud, DevSecOps & AI (BFO 2020)`** to switch to the 15-subgraph, 127-node, 218-edge stack (BFO 2020, CCO 2.0, IAO/SWO, PROV-O, UCO/D3FEND, Cloud/CI-CD/SecScan/Ops/SOC-CIRT/SaaS domains, and VPC/EKS/Istio/Envoy/Kong/LiteLLM/MCP/PagerDuty/CIRT KGs).
+3. Click **`litellm-ai-gateway`** or **`CIRT-2026-07`** to inspect cross-tier inheritance up to BFO 2020, or use **`Undo`** to return to Hospitality.
 
 ---
 

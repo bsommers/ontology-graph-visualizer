@@ -1,0 +1,1565 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ontology Graph Visualizer · 4-Tier 3D Ontology &amp; KG Explorer</title>
+    <meta
+      name="description"
+      content="Interactive 3D visualizer and 4-tier ontology editor (BFO 2020 -> Middle/CCO -> Domain -> Knowledge Graphs) with quaternion 3-space navigation, soft-cloud GLSL shaders, and full-fidelity docs."
+    />
+    <meta property="og:title" content="Ontology Graph Visualizer" />
+    <meta
+      property="og:description"
+      content="Interactive 3D visualizer and 4-tier ontology editor (Tier 1 BFO 2020 -> Tier 2 CCO/IAO/SWO/PROV-O/D3FEND -> Tier 3 Domain -> Tier 4 KGs) built with TypeScript, React, lumagrid, and Three.js."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://bsommers.github.io/ontology-graph-visualizer/"
+    />
+    <meta property="og:image" content="assets/logo.png" />
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="stylesheet" href="assets/css/github-markdown-dark.css" />
+    <link rel="stylesheet" href="assets/css/hljs.css" />
+    <link rel="stylesheet" href="assets/css/katex.min.css" />
+    <style>
+      :root {
+        --bg-void: #050811;
+        --bg-panel: rgba(11, 20, 40, 0.88);
+        --bg-panel-solid: #0a1224;
+        --border-neon: rgba(0, 229, 255, 0.28);
+        --border-bright: rgba(56, 189, 248, 0.65);
+        --neon-cyan: #00e5ff;
+        --neon-blue: #38bdf8;
+        --neon-emerald: #00ff9d;
+        --neon-violet: #a78bfa;
+        --text-bright: #f0f6fc;
+        --text-muted: #94a3b8;
+        --bgColor-default: #070d1b;
+        --fgColor-accent: #38bdf8;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        background-color: var(--bg-void);
+        background-image:
+          radial-gradient(circle at 50% 0%, rgba(0, 229, 255, 0.14), transparent 55%),
+          linear-gradient(rgba(0, 229, 255, 0.07) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(0, 229, 255, 0.07) 1px, transparent 1px),
+          linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
+        background-size:
+          100% 100%,
+          96px 96px,
+          96px 96px,
+          24px 24px,
+          24px 24px;
+        color: var(--text-bright);
+        line-height: 1.6;
+        min-height: 100vh;
+      }
+
+      a {
+        color: var(--neon-cyan);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      code,
+      pre {
+        font-family:
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace;
+      }
+
+      .site-nav {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        backdrop-filter: blur(12px);
+        background: rgba(5, 8, 17, 0.86);
+        border-bottom: 1px solid var(--border-neon);
+      }
+
+      .nav-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0.75rem 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+
+      .nav-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.65rem;
+        color: var(--text-bright);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .nav-brand img {
+        width: 28px;
+        height: 28px;
+      }
+
+      .nav-links {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+        font-size: 0.9rem;
+      }
+
+      .nav-links a {
+        color: var(--text-muted);
+      }
+
+      .nav-links a:hover {
+        color: var(--neon-cyan);
+        text-decoration: none;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+        display: flex;
+        flex-direction: column;
+        gap: 3rem;
+      }
+
+      .hud-card {
+        background: var(--bg-panel);
+        border: 1px solid var(--border-neon);
+        border-radius: 14px;
+        box-shadow:
+          0 0 24px rgba(0, 229, 255, 0.07),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      }
+
+      .hero {
+        padding: 2.25rem;
+        display: grid;
+        gap: 1.75rem;
+      }
+
+      .hero-logo {
+        width: 100%;
+        max-width: 720px;
+        height: auto;
+        display: block;
+      }
+
+      .hero-lead {
+        margin: 0;
+        font-size: 1.1rem;
+        color: var(--text-muted);
+        max-width: 78ch;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 0.85rem;
+      }
+
+      .stat-box {
+        padding: 0.85rem 1rem;
+        border-radius: 10px;
+        background: rgba(5, 11, 24, 0.85);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+      }
+
+      .stat-val {
+        display: block;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--neon-cyan);
+      }
+
+      .stat-label {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.62rem 1.1rem;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        cursor: pointer;
+        border: 1px solid var(--border-bright);
+        background: rgba(0, 229, 255, 0.12);
+        color: var(--text-bright);
+        transition:
+          transform 150ms ease,
+          box-shadow 150ms ease,
+          background 150ms ease;
+      }
+
+      .btn:hover {
+        background: rgba(0, 229, 255, 0.22);
+        box-shadow: 0 0 18px rgba(0, 229, 255, 0.24);
+        text-decoration: none;
+        transform: translateY(-1px);
+      }
+
+      .btn-secondary {
+        border-color: var(--border-neon);
+        background: rgba(15, 23, 42, 0.8);
+      }
+
+      .install-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.45rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid var(--border-neon);
+        background: #040814;
+        font-size: 0.85rem;
+      }
+
+      .section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.1rem;
+      }
+
+      .section-head h2 {
+        margin: 0;
+        font-size: 1.45rem;
+        color: var(--text-bright);
+        letter-spacing: 0.01em;
+      }
+
+      .section-head p {
+        margin: 0.25rem 0 0;
+        color: var(--text-muted);
+        font-size: 0.92rem;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1rem;
+      }
+
+      .subsystem-card {
+        padding: 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .subsystem-top {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .subsystem-top img {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+      }
+
+      .subsystem-top h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: var(--neon-blue);
+      }
+
+      .subsystem-card p {
+        margin: 0;
+        font-size: 0.86rem;
+        color: var(--text-muted);
+      }
+
+      .gallery-grid {
+        margin-top: 1.25rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1rem;
+      }
+
+      .gallery-card {
+        padding: 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .gallery-card button.thumb-btn {
+        border: 1px solid rgba(56, 189, 248, 0.24);
+        background: #040814;
+        border-radius: 10px;
+        padding: 0.5rem;
+        cursor: zoom-in;
+        overflow: hidden;
+      }
+
+      .gallery-card img {
+        width: 100%;
+        height: 155px;
+        object-fit: contain;
+        display: block;
+      }
+
+      .gallery-card h4 {
+        margin: 0;
+        font-size: 0.95rem;
+        color: var(--text-bright);
+      }
+
+      .gallery-card p {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+      }
+
+      .explorer-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+        margin-bottom: 1rem;
+      }
+
+      .search-input {
+        flex: 1 1 260px;
+        padding: 0.6rem 0.85rem;
+        border-radius: 8px;
+        border: 1px solid var(--border-neon);
+        background: #040814;
+        color: var(--text-bright);
+        font-size: 0.9rem;
+      }
+
+      .filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+
+      .pill {
+        padding: 0.38rem 0.75rem;
+        border-radius: 999px;
+        border: 1px solid var(--border-neon);
+        background: rgba(15, 23, 42, 0.85);
+        color: var(--text-muted);
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .pill[aria-pressed="true"] {
+        border-color: var(--neon-cyan);
+        background: rgba(0, 229, 255, 0.16);
+        color: var(--neon-cyan);
+      }
+
+      .cap-card {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+
+      .cap-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.75rem;
+      }
+
+      .badge {
+        padding: 0.18rem 0.5rem;
+        border-radius: 6px;
+        background: rgba(0, 229, 255, 0.12);
+        border: 1px solid rgba(0, 229, 255, 0.28);
+        color: var(--neon-cyan);
+        font-weight: 600;
+      }
+
+      .cap-card h3 {
+        margin: 0;
+        font-size: 0.98rem;
+      }
+
+      .cap-card p {
+        margin: 0;
+        font-size: 0.84rem;
+        color: var(--text-muted);
+      }
+
+      .recipe-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+        gap: 1rem;
+      }
+
+      .recipe-card {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+
+      .recipe-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .recipe-top h3 {
+        margin: 0;
+        font-size: 0.96rem;
+        color: var(--neon-emerald);
+      }
+
+      .recipe-card pre {
+        margin: 0;
+        padding: 0.7rem;
+        border-radius: 8px;
+        background: #040814;
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        overflow-x: auto;
+        font-size: 0.8rem;
+        color: #e2e8f0;
+      }
+
+      .docs-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+        gap: 0.9rem;
+      }
+
+      .doc-card {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.65rem;
+      }
+
+      .doc-card p {
+        margin: 0;
+        font-size: 0.83rem;
+        color: var(--text-muted);
+      }
+
+      .doc-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .doc-open-btn {
+        border: 1px solid var(--border-bright);
+        background: rgba(56, 189, 248, 0.14);
+        color: var(--text-bright);
+        border-radius: 7px;
+        padding: 0.38rem 0.75rem;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .doc-open-btn:hover {
+        background: rgba(0, 229, 255, 0.24);
+      }
+
+      .doc-raw-link {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        border: 1px solid var(--border-neon);
+        border-radius: 6px;
+        padding: 0.25rem 0.5rem;
+      }
+
+      #md-viewer {
+        padding: 1.25rem;
+        scroll-margin-top: 4.5rem;
+      }
+
+      .md-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+        padding-bottom: 0.85rem;
+        border-bottom: 1px solid var(--border-neon);
+        margin-bottom: 1rem;
+      }
+
+      #md-title {
+        font-weight: 700;
+        color: var(--neon-cyan);
+        margin-right: auto;
+        font-family: ui-monospace, monospace;
+        font-size: 0.9rem;
+      }
+
+      .md-toolbar a,
+      .md-toolbar button {
+        padding: 0.32rem 0.68rem;
+        border-radius: 6px;
+        border: 1px solid var(--border-neon);
+        background: rgba(15, 23, 42, 0.88);
+        color: var(--text-bright);
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      #md-toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem 0.9rem;
+        padding: 0.65rem 0.85rem;
+        margin-bottom: 1rem;
+        border-radius: 8px;
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        background: rgba(4, 8, 20, 0.75);
+        font-size: 0.82rem;
+      }
+
+      #md-toc a.toc-h3 {
+        color: var(--text-muted);
+      }
+
+      .markdown-body {
+        padding: 1.25rem;
+        border-radius: 10px;
+        border: 1px solid rgba(56, 189, 248, 0.16);
+      }
+
+      .markdown-body li:has(> input[type="checkbox"]) {
+        list-style: none;
+      }
+
+      .markdown-body pre {
+        position: relative;
+      }
+
+      .md-copy-code {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        padding: 0.22rem 0.55rem;
+        font-size: 0.74rem;
+        border-radius: 5px;
+        border: 1px solid var(--border-neon);
+        background: #0a1224;
+        color: var(--neon-cyan);
+        cursor: pointer;
+      }
+
+      .markdown-body pre.mermaid {
+        background: transparent;
+        text-align: center;
+      }
+
+      .md-error {
+        color: #f87171;
+      }
+
+      dialog#lightbox {
+        max-width: min(94vw, 1020px);
+        border: 1px solid var(--border-bright);
+        border-radius: 14px;
+        background: var(--bg-panel-solid);
+        color: var(--text-bright);
+        padding: 1rem;
+      }
+
+      dialog#lightbox::backdrop {
+        background: rgba(2, 6, 14, 0.85);
+      }
+
+      dialog#lightbox img {
+        max-width: 100%;
+        max-height: 75vh;
+        display: block;
+        margin: 0 auto;
+      }
+
+      .site-footer {
+        border-top: 1px solid var(--border-neon);
+        padding: 1.5rem 1.25rem;
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 0.84rem;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .btn {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary">
+      <div class="nav-inner">
+        <a class="nav-brand" href="#top">
+          <img src="assets/icon.svg" alt="OGV icon" />
+          <span>Ontology Graph Visualizer</span>
+        </a>
+        <div class="nav-links">
+          <a href="#showcase">Architecture &amp; Graphics</a>
+          <a href="#explorer">Capabilities &amp; Ontologies</a>
+          <a href="#quickstart">Quickstart</a>
+          <a href="#docs-hub">Docs Hub</a>
+          <a
+            href="https://github.com/bsommers/ontology-graph-visualizer"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+        </div>
+      </div>
+    </nav>
+
+    <main id="top" class="container">
+      <!-- 1. Hero Header -->
+      <section class="hud-card hero" aria-label="Overview">
+        <img
+          class="hero-logo"
+          src="assets/logo.svg"
+          alt="Ontology Graph Visualizer"
+        />
+        <p class="hero-lead">
+          Interactive 3D visualizer and authoring suite for interconnected multi-graph
+          knowledge architectures across a 4-tier ontology:
+          <strong>Tier 1 (BFO / BFO 2020)</strong> &rarr;
+          <strong>Tier 2 (CCO / IAO / SWO / PROV-O / D3FEND)</strong> &rarr;
+          <strong>Tier 3 (Domain Ontologies &amp; SHACL)</strong> &rarr;
+          <strong>Tier 4 (Operational Knowledge Graphs)</strong>.
+        </p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-val">v0.1.0</span>
+            <span class="stat-label">TypeScript 5.9 · React 19 · Three.js</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">4 Tiers</span>
+            <span class="stat-label">Crown &harr; Roots 450 ms Cubic Flip</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">2 Stacks</span>
+            <span class="stat-label">Hospitality IoT &amp; BFO 2020 SaaS/DevSecOps</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">23 Targets</span>
+            <span class="stat-label">8 Verification Tiers Passing</span>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a
+            class="btn"
+            href="https://github.com/bsommers/ontology-graph-visualizer"
+            target="_blank"
+            rel="noopener"
+            >View Repository</a
+          >
+          <a class="btn btn-secondary" href="#docs-hub">Open Docs Hub</a>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            data-md="how-to.md"
+          >
+            Read How-To Guide
+          </button>
+          <div class="install-pill">
+            <code>pnpm install &amp;&amp; pnpm run dev</code>
+            <button
+              class="pill"
+              type="button"
+              data-copy="pnpm install && pnpm run dev"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Visual Architecture & Graphic Examples Showcase -->
+      <section id="showcase">
+        <div class="section-head">
+          <div>
+            <h2>Visual Architecture &amp; Graphic Showcase</h2>
+            <p>
+              Core 4-tier subsystems, 3-space navigation contracts, and vector/raster
+              brand graphics rendered deterministically in <code>docs/assets/</code>.
+            </p>
+          </div>
+          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap">
+            <button class="btn btn-secondary" type="button" data-md="architecture.md">
+              5-Layer Architecture
+            </button>
+            <button class="btn btn-secondary" type="button" data-md="diagrams/README.md">
+              Diagram Suite (.mmd / .drawio)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-tier1-bfo.svg" alt="Tier 1 BFO icon" />
+              <h3>Tier 1 · BFO &amp; BFO 2020</h3>
+            </div>
+            <p>
+              Upper formal ontology (ISO/IEC 21838-2) separating Continuants and
+              Occurrents with canonical OBO PURLs or swappable DOLCE-Lite foundation.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-tier2-middle.svg" alt="Tier 2 Middle icon" />
+              <h3>Tier 2 · Software &amp; Cyber Middle</h3>
+            </div>
+            <p>
+              Common Core Ontologies (CCO 2.0), IAO &amp; Software Ontology (SWO), W3C
+              PROV-O, SOSA, and UCO + MITRE D3FEND bridges.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-tier3-domain.svg" alt="Tier 3 Domain icon" />
+              <h3>Tier 3 · Domain &amp; SHACL</h3>
+            </div>
+            <p>
+              Hospitality/IoT-Security, Cloud/Mesh, CI/CD GitOps, DevSecOps Scans,
+              PagerDuty SRE, SOC/CIRT, and SaaS developer vertical modules.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-tier4-kg.svg" alt="Tier 4 KG icon" />
+              <h3>Tier 4 · Operational KGs</h3>
+            </div>
+            <p>
+              VPCs, subnets, Kubernetes clusters, Istio, Envoy, Kong API Gateway, LiteLLM AI
+              Gateway, MCP servers, CI runs, and CIRT containment graphs.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-flip-tree.svg" alt="Crown-Roots flip icon" />
+              <h3>Crown &harr; Roots Flip</h3>
+            </div>
+            <p>
+              Deterministic plate elevations invert smoothly over 450 ms cubic easing
+              (<code>F</code> key), keeping XZ manual node offsets locked to each plate.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-orbit-360.svg" alt="360 quaternion orbit icon" />
+              <h3>360&deg; Quaternion Camera</h3>
+            </div>
+            <p>
+              Gimbal-lock-free orbit, zoom, pan, and &plusmn;180&deg; roll tilt with 4 px
+              pointer click-vs-drag disambiguation and <code>move-xz</code> plate dragging.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-neon-filament.svg" alt="Soft-cloud shader icon" />
+              <h3>Soft-Cloud GLSL &amp; Glow</h3>
+            </div>
+            <p>
+              Lenticular soft-cloud GLSL shaders with <code>plateHalo</code> rings,
+              <code>NormalBlending</code>/<code>AdditiveBlending</code> backdrops, and
+              instanced Bézier filaments.
+            </p>
+          </article>
+          <article class="hud-card subsystem-card">
+            <div class="subsystem-top">
+              <img src="assets/icons/icon-stack-compose.svg" alt="Stack composer icon" />
+              <h3>Stack I/O &amp; Editor</h3>
+            </div>
+            <p>
+              Bounded <code>stack-1.0.0</code> JSON and Turtle round-trips, transactional
+              CRUD, 100-step Undo/Redo, and <code>scripts/export-ir.ts</code> CLI.
+            </p>
+          </article>
+        </div>
+
+        <div class="gallery-grid">
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/examples/four-tier-saas-architecture.svg"
+              data-zoom-title="4-Tier Ontology &amp; BFO 2020 Architecture"
+            >
+              <img
+                src="assets/examples/four-tier-saas-architecture.svg"
+                alt="4-tier BFO 2020 SaaS DevSecOps ontology architecture"
+              />
+            </button>
+            <h4>4-Tier BFO 2020 SaaS &amp; DevSecOps</h4>
+            <p>15 subgraphs, 127 nodes, 218 edges, Crown &harr; Roots 450 ms flip &amp; bounds.</p>
+          </article>
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/examples/editor-and-drag-workflow.svg"
+              data-zoom-title="Interactive Editor, Click-to-Link &amp; XZ Drag Workflow"
+            >
+              <img
+                src="assets/examples/editor-and-drag-workflow.svg"
+                alt="Interactive editor and XZ plate-constrained drag workflow"
+              />
+            </button>
+            <h4>Interactive Editor &amp; XZ Drag</h4>
+            <p>Pure command/history core, in-place GPU sync, and lossless stack I/O.</p>
+          </article>
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/examples/cli-export-and-verify-flow.svg"
+              data-zoom-title="CLI Export, Vite Chunk Splitting &amp; 8-Tier Verification"
+            >
+              <img
+                src="assets/examples/cli-export-and-verify-flow.svg"
+                alt="CLI export, Vite chunk splitting, and 8-tier verification flow"
+              />
+            </button>
+            <h4>CLI Export, Chunking &amp; Verify</h4>
+            <p><code>export-ir.ts</code> stack bundles, lazy Three.js chunks, and 22-stage gate.</p>
+          </article>
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/media-kit/social-card-og.svg"
+              data-zoom-title="OpenGraph Architecture Card"
+            >
+              <img src="assets/media-kit/social-card-og.svg" alt="OpenGraph social card" />
+            </button>
+            <h4>Social &amp; Architecture Card</h4>
+            <p>Vector OpenGraph graphic illustrating the 4-tier plate hierarchy.</p>
+          </article>
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/wallpapers/wallpaper-obsidian-space.svg"
+              data-zoom-title="Obsidian Space Backdrop Concept"
+            >
+              <img
+                src="assets/wallpapers/wallpaper-obsidian-space.svg"
+                alt="Obsidian space wallpaper"
+              />
+            </button>
+            <h4>Obsidian Space Backdrop</h4>
+            <p>Deep-space starfield &amp; additive neon plate shader aesthetic.</p>
+          </article>
+          <article class="hud-card gallery-card">
+            <button
+              class="thumb-btn"
+              type="button"
+              data-zoom-src="assets/stickers/sticker-hex-emblem-diecut.svg"
+              data-zoom-title="Hex Emblem Die-Cut Badge"
+            >
+              <img
+                src="assets/stickers/sticker-hex-emblem-diecut.svg"
+                alt="Hex emblem sticker"
+              />
+            </button>
+            <h4>Hex Emblem &amp; Cutline Asset</h4>
+            <p>Plotter-ready SVG sticker emblem from the brand media kit.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. Interactive Capability & Ontology Explorer -->
+      <section id="explorer">
+        <div class="section-head">
+          <div>
+            <h2>Interactive Ontology &amp; Capability Explorer</h2>
+            <p>
+              Filter built-in ontology modules, 3D viewport controls, editor commands, and
+              CLI export targets.
+            </p>
+          </div>
+        </div>
+
+        <div class="explorer-controls">
+          <input
+            id="explorer-search"
+            class="search-input"
+            type="search"
+            placeholder="Search BFO 2020, LiteLLM, MCP, Istio, PagerDuty, CIRT, move-xz, export-ir..."
+            aria-label="Filter capabilities and ontologies"
+          />
+          <div class="filter-pills" role="group" aria-label="Category filters">
+            <button class="pill" type="button" data-filter="all" aria-pressed="true">
+              All
+            </button>
+            <button class="pill" type="button" data-filter="tier1" aria-pressed="false">
+              Tier 1 BFO
+            </button>
+            <button class="pill" type="button" data-filter="tier2" aria-pressed="false">
+              Tier 2 Middle
+            </button>
+            <button class="pill" type="button" data-filter="tier3" aria-pressed="false">
+              Tier 3 Domains
+            </button>
+            <button class="pill" type="button" data-filter="tier4" aria-pressed="false">
+              Tier 4 KGs
+            </button>
+            <button class="pill" type="button" data-filter="3d" aria-pressed="false">
+              3D &amp; Editor
+            </button>
+            <button class="pill" type="button" data-filter="cli" aria-pressed="false">
+              CLI &amp; Verify
+            </button>
+          </div>
+        </div>
+
+        <div id="explorer-grid" class="grid-4"></div>
+      </section>
+
+      <!-- 4. Runnable Examples & Quickstart -->
+      <section id="quickstart">
+        <div class="section-head">
+          <div>
+            <h2>Runnable Quickstart &amp; CLI Recipes</h2>
+            <p>
+              Local development, stack-bundle export, verification gates, and production
+              chunked Vite builds.
+            </p>
+          </div>
+        </div>
+
+        <div class="recipe-grid">
+          <article class="hud-card recipe-card">
+            <div class="recipe-top">
+              <h3>Start Interactive 3D App</h3>
+              <button class="pill" type="button" data-copy="pnpm install && pnpm run dev">
+                Copy
+              </button>
+            </div>
+            <pre><code>pnpm install &amp;&amp; pnpm run dev</code></pre>
+          </article>
+          <article class="hud-card recipe-card">
+            <div class="recipe-top">
+              <h3>Export Stack Bundle &amp; Turtle</h3>
+              <button
+                class="pill"
+                type="button"
+                data-copy="pnpm run export-ir --sample-stack output/stack.json"
+              >
+                Copy
+              </button>
+            </div>
+            <pre><code>pnpm run export-ir --sample-stack output/stack.json
+node scripts/run-export-ir.mjs output/stack.json --format turtle --include-ogv-metadata</code></pre>
+          </article>
+          <article class="hud-card recipe-card">
+            <div class="recipe-top">
+              <h3>Run 8-Tier Verification Gate</h3>
+              <button
+                class="pill"
+                type="button"
+                data-copy="bash scripts/verify.sh && pnpm run build"
+              >
+                Copy
+              </button>
+            </div>
+            <pre><code>bash scripts/verify.sh --quick
+bash scripts/verify.sh &amp;&amp; pnpm run build</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <!-- 5. Documentation Hub Cards + Full-Fidelity Markdown Viewer -->
+      <section id="docs-hub">
+        <div class="section-head">
+          <div>
+            <h2>Documentation Hub (In-Page GitHub-Fidelity Viewer)</h2>
+            <p>
+              Click any guide to render tables, alerts, code, KaTeX math, and Mermaid
+              diagrams in-page, or download the raw Markdown directly.
+            </p>
+          </div>
+        </div>
+
+        <div class="docs-grid">
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Documentation Index</strong></p>
+              <p>Navigation map and reference specification links.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="README.md">
+                Open README.md
+              </button>
+              <a class="doc-raw-link" href="README.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Purpose &amp; Threat Model</strong></p>
+              <p>4-tier ontology rationale, ingest bounds, XSS/WebGL mitigations.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="purpose.md">
+                Open purpose.md
+              </button>
+              <a class="doc-raw-link" href="purpose.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>System Architecture</strong></p>
+              <p>5-layer dependency graph, Mermaid sequence/state flows, lazy chunking.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="architecture.md">
+                Open architecture.md
+              </button>
+              <a class="doc-raw-link" href="architecture.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Running &amp; CLI Reference</strong></p>
+              <p>Prerequisites, <code>scripts/verify.sh</code>, <code>export-ir.ts</code>, brand scripts.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="running.md">
+                Open running.md
+              </button>
+              <a class="doc-raw-link" href="running.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>How-To Recipes &amp; Controls</strong></p>
+              <p>Step-by-step workflows, camera hotkeys, and troubleshooting matrix.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="how-to.md">
+                Open how-to.md
+              </button>
+              <a class="doc-raw-link" href="how-to.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>3D &amp; Stack Subsystems</strong></p>
+              <p>Quaternion math, Mulberry32 layout, shaders, <code>stackComposer</code> &amp; <code>stackIo</code>.</p>
+            </div>
+            <div class="doc-actions">
+              <button
+                class="doc-open-btn"
+                type="button"
+                data-md="subsystems-3d-and-stack.md"
+              >
+                Open subsystems-3d-and-stack.md
+              </button>
+              <a class="doc-raw-link" href="subsystems-3d-and-stack.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Visual Diagram Suite</strong></p>
+              <p>Catalog of ASCII, standalone Mermaid <code>.mmd</code>, and draw.io XML diagrams.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="diagrams/README.md">
+                Open diagrams/README.md
+              </button>
+              <a class="doc-raw-link" href="diagrams/README.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Implementation Specification</strong></p>
+              <p>Core contracts, performance budgets, and test matrix <code>TC-01</code>–<code>TC-17</code>.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="SPEC.md">
+                Open SPEC.md
+              </button>
+              <a class="doc-raw-link" href="SPEC.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>ADR 0001 · Toolchain</strong></p>
+              <p>TypeScript/Vite/React/Three.js/lumagrid decisions and deferred deps.</p>
+            </div>
+            <div class="doc-actions">
+              <button
+                class="doc-open-btn"
+                type="button"
+                data-md="adr/0001-toolchain-and-architecture.md"
+              >
+                Open ADR 0001
+              </button>
+              <a
+                class="doc-raw-link"
+                href="adr/0001-toolchain-and-architecture.md"
+                download
+                >raw</a
+              >
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>ADR 0002 · Editor Architecture</strong></p>
+              <p>Transactional commands, 100-step undo/redo, XZ drag, Turtle subset policy.</p>
+            </div>
+            <div class="doc-actions">
+              <button
+                class="doc-open-btn"
+                type="button"
+                data-md="adr/0002-editor-architecture.md"
+              >
+                Open ADR 0002
+              </button>
+              <a class="doc-raw-link" href="adr/0002-editor-architecture.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Editor Research Spike</strong></p>
+              <p>Detailed phase breakdown, bounds safety, and Three.js pointer hazards.</p>
+            </div>
+            <div class="doc-actions">
+              <button
+                class="doc-open-btn"
+                type="button"
+                data-md="research/editor-spike.md"
+              >
+                Open editor-spike.md
+              </button>
+              <a class="doc-raw-link" href="research/editor-spike.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Brand &amp; Media Kit</strong></p>
+              <p>Logos, wallpapers, die-cut vinyl stickers, and social media graphics.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="MEDIA_KIT.md">
+                Open MEDIA_KIT.md
+              </button>
+              <a class="doc-raw-link" href="MEDIA_KIT.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Latest Checkpoint</strong></p>
+              <p>Current verified baseline, recent merges, and next commands.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="CHECKPOINT.md">
+                Open CHECKPOINT.md
+              </button>
+              <a class="doc-raw-link" href="CHECKPOINT.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>User Manual (Chapters 1–7)</strong></p>
+              <p>Complete step-by-step guide: getting started, 3D controls, BFO 2020 stack, editor, CLI, security &amp; FAQ.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/README.md">
+                Open User Manual
+              </button>
+              <a class="doc-raw-link" href="usermanual/README.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 1 · Getting Started</strong></p>
+              <p>Prerequisites, install, <code>verify.sh --quick</code>, and LAN serving.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/01-getting-started.md">
+                Open Ch 1
+              </button>
+              <a class="doc-raw-link" href="usermanual/01-getting-started.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 2 · 3D Navigation &amp; Shaders</strong></p>
+              <p>360° quaternion orbit/tilt, Crown/Roots flip, backdrops &amp; soft-cloud GLSL.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/02-3d-navigation-and-themes.md">
+                Open Ch 2
+              </button>
+              <a class="doc-raw-link" href="usermanual/02-3d-navigation-and-themes.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 3 · BFO 2020 &amp; SaaS Stack</strong></p>
+              <p>BFO 2020, CCO/IAO/SWO/PROV-O/D3FEND, DevSecOps domains, K8s/MCP/LiteLLM KGs.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/03-stacks-and-bfo2020-ontologies.md">
+                Open Ch 3
+              </button>
+              <a class="doc-raw-link" href="usermanual/03-stacks-and-bfo2020-ontologies.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 4 · Editor &amp; XZ Drag</strong></p>
+              <p>CRUD, Click-to-Link, Source JSON/Turtle tab, <code>move-xz</code> drag &amp; Undo/Redo.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/04-interactive-editor-and-xz-drag.md">
+                Open Ch 4
+              </button>
+              <a class="doc-raw-link" href="usermanual/04-interactive-editor-and-xz-drag.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 5 · CLI Export &amp; Chunking</strong></p>
+              <p><code>run-export-ir.mjs</code> flags, stack bundles, and Vite Rolldown splitting.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/05-cli-export-and-pipelines.md">
+                Open Ch 5
+              </button>
+              <a class="doc-raw-link" href="usermanual/05-cli-export-and-pipelines.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 6 · Security &amp; Verification</strong></p>
+              <p>Ingest bounds, URI sanitization, GPU disposal &amp; 8-tier verify gates.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/06-security-and-verification.md">
+                Open Ch 6
+              </button>
+              <a class="doc-raw-link" href="usermanual/06-security-and-verification.md" download>raw</a>
+            </div>
+          </article>
+          <article class="hud-card doc-card">
+            <div>
+              <p><strong>Ch 7 · Troubleshooting &amp; FAQ</strong></p>
+              <p>Common errors, LAN binding, Turtle metadata &amp; WebGL recovery.</p>
+            </div>
+            <div class="doc-actions">
+              <button class="doc-open-btn" type="button" data-md="usermanual/07-troubleshooting-and-faq.md">
+                Open Ch 7
+              </button>
+              <a class="doc-raw-link" href="usermanual/07-troubleshooting-and-faq.md" download>raw</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Full-Fidelity Markdown Viewer Host -->
+      <section
+        id="md-viewer"
+        class="hud-card"
+        hidden
+        data-repo="bsommers/ontology-graph-visualizer"
+        data-branch="main"
+        data-docs-root="docs/"
+      >
+        <header class="md-toolbar">
+          <span id="md-title"></span>
+          <a id="md-raw" target="_blank" rel="noopener">View raw</a>
+          <a id="md-download" download>Download .md</a>
+          <a id="md-github" target="_blank" rel="noopener">View on GitHub</a>
+          <button id="md-copy" type="button">Copy Markdown</button>
+          <button id="md-close" type="button">Close</button>
+        </header>
+        <nav id="md-toc" aria-label="On this page" hidden></nav>
+        <article id="md-body" class="markdown-body"></article>
+      </section>
+    </main>
+
+    <dialog id="lightbox" aria-label="Image preview">
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 0.75rem;
+        "
+      >
+        <strong id="lightbox-title">Preview</strong>
+        <button id="lightbox-close" class="pill" type="button">Close</button>
+      </div>
+      <img id="lightbox-img" src="assets/logo.svg" alt="Graphic preview" />
+    </dialog>
+
+    <footer class="site-footer">
+      Ontology Graph Visualizer · Apache-2.0 ·
+      <a
+        href="https://github.com/bsommers/ontology-graph-visualizer"
+        target="_blank"
+        rel="noopener"
+        >bsommers/ontology-graph-visualizer</a
+      >
+    </footer>
+
+    <script type="module" src="assets/js/md-viewer.js"></script>
+    <script>
+      (() => {
+        const CAPABILITIES = [
+          {
+            cat: "tier1",
+            badge: "Tier 1 · BFO 2020",
+            title: "bfo-2020 (ISO/IEC 21838-2)",
+            desc: "18 BFO 2020 upper classes (BFO_0000001..BFO_0000040), Continuant/Occurrent disjointness, realizes, and bearer-of relations.",
+          },
+          {
+            cat: "tier1",
+            badge: "Tier 1 · Swappable",
+            title: "bfo-core & dolce-lite",
+            desc: "Default Hospitality BFO core plus swappable DOLCE-Lite upper foundation (Endurant, Perdurant, PhysicalObject, Quality).",
+          },
+          {
+            cat: "tier2",
+            badge: "Tier 2 · CCO 2.0",
+            title: "cco-software-bridge",
+            desc: "Common Core Ontologies Artifact, Facility, Agent, Person, Organization, Directive/Descriptive ICE, and Act bridges.",
+          },
+          {
+            cat: "tier2",
+            badge: "Tier 2 · IAO + SWO",
+            title: "iao-swo-middle",
+            desc: "Information Artifact Ontology (IAO) & Software Ontology (SWO) for Plan Specs, Data Items, Software, Licenses, APIs, and Versions.",
+          },
+          {
+            cat: "tier2",
+            badge: "Tier 2 · Provenance",
+            title: "provo-sdlc-middle & sosa-middle",
+            desc: "W3C PROV-O SDLC lineage (Entity, Activity, Agent, SoftwareAgent) and W3C SOSA/SSN telemetry bridge.",
+          },
+          {
+            cat: "tier2",
+            badge: "Tier 2 · Cyber",
+            title: "uco-d3fend-middle",
+            desc: "Unified Cyber Ontology ObservableObject & CyberAction paired with MITRE D3FEND DigitalArtifact, Detection, and Isolation.",
+          },
+          {
+            cat: "tier3",
+            badge: "Tier 3 · Cloud & Mesh",
+            title: "cloud-infra-domain",
+            desc: "CloudRegion, VPC, Subnet, SecurityGroup, KubernetesCluster, Namespace, Istio ServiceMesh, EnvoyProxy, APIGateway, AIGateway, MCPServer.",
+          },
+          {
+            cat: "tier3",
+            badge: "Tier 3 · CI/CD & SecScan",
+            title: "cicd-deploy & secscan-appsec",
+            desc: "GitRepository, PipelineRun, OCI ContainerImage, SBOM, Cosign/SLSA attestation, CanaryRollout, SAST, SCA, Trivy, AI Prompt Guardrail.",
+          },
+          {
+            cat: "tier3",
+            badge: "Tier 3 · Ops & SOC/CIRT",
+            title: "ops-oncall & soc-cirt",
+            desc: "SLO, PagerDutyService, EscalationPolicy, OnCallEngineer, Runbook, SIEMCorrelationRule, SecurityAlert, CIRTIncident, ContainmentAction.",
+          },
+          {
+            cat: "tier3",
+            badge: "Tier 3 · SaaS & Hospitality",
+            title: "saas-dev-vertical & hosp/iot-sec",
+            desc: "DeveloperTenant, DeveloperPortal, LLMAgentWorkflow, UsageMeteringRecord alongside Hospitality & Smart-Building IoT/VLAN domains.",
+          },
+          {
+            cat: "tier4",
+            badge: "Tier 4 · Cloud KGs",
+            title: "kg-cloud-network & kg-microservices-ai",
+            desc: "aws-us-east-1, vpc-prod-core, DMZ/app/AI subnets, eks-prod, istio-mesh-prod, envoy-edge, kong, litellm-ai-gateway, and 3 MCP servers.",
+          },
+          {
+            cat: "tier4",
+            badge: "Tier 4 · Delivery & SecOps",
+            title: "kg-cicd-secscan & kg-ops-soc-cirt",
+            desc: "Live CI run #942, Semgrep/Trivy scans, ArgoCD canary, PagerDuty Sev-1 policy, SIEM alert #704, CIRT-2026-07, and Envoy containment.",
+          },
+          {
+            cat: "3d",
+            badge: "3D Viewport",
+            title: "Soft-Cloud GLSL + Crown/Roots Flip",
+            desc: "Radial/Fresnel ShaderMaterial lenticular plates, plateHalo rings, 450 ms cubic flip, 360° quaternion orbit/pan/tilt, and BackdropMode.",
+          },
+          {
+            cat: "3d",
+            badge: "Interactive Editor",
+            title: "CRUD, Click-to-Link & move-xz Drag",
+            desc: "Transactional editorCommands, 100-step Undo/Redo, T1–T2 lock, Source JSON/Turtle editor, and plate-constrained XZ node dragging.",
+          },
+          {
+            cat: "cli",
+            badge: "CLI Exporter",
+            title: "scripts/export-ir.ts",
+            desc: "Supports --sample, --sample-stack, stack-1.0.0 input (preserving manualOffsets), --format scene-ir|stack-json|turtle|summary.",
+          },
+          {
+            cat: "cli",
+            badge: "Verification & Build",
+            title: "8-Tier scripts/verify.sh + Chunk Split",
+            desc: "Smoke, unit, integration, system, perf, stress, torture, and security gates plus Vite codeSplitting (three-core, three-engine, vendor-react).",
+          },
+        ];
+
+        const grid = document.getElementById("explorer-grid");
+        const search = document.getElementById("explorer-search");
+        const filterBtns = Array.from(document.querySelectorAll("[data-filter]"));
+        let activeFilter = "all";
+
+        function renderExplorer() {
+          if (!grid) return;
+          const q = (search && search.value ? search.value : "").trim().toLowerCase();
+          const items = CAPABILITIES.filter((item) => {
+            if (activeFilter !== "all" && item.cat !== activeFilter) return false;
+            if (!q) return true;
+            return (
+              item.title.toLowerCase().includes(q) ||
+              item.badge.toLowerCase().includes(q) ||
+              item.desc.toLowerCase().includes(q)
+            );
+          });
+          grid.replaceChildren();
+          if (items.length === 0) {
+            const empty = document.createElement("p");
+            empty.textContent = "No matching capabilities or ontologies.";
+            grid.appendChild(empty);
+            return;
+          }
+          for (const item of items) {
+            const card = document.createElement("article");
+            card.className = "hud-card cap-card";
+            const meta = document.createElement("div");
+            meta.className = "cap-meta";
+            const badge = document.createElement("span");
+            badge.className = "badge";
+            badge.textContent = item.badge;
+            meta.appendChild(badge);
+            const h3 = document.createElement("h3");
+            h3.textContent = item.title;
+            const p = document.createElement("p");
+            p.textContent = item.desc;
+            card.append(meta, h3, p);
+            grid.appendChild(card);
+          }
+        }
+
+        filterBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeFilter = btn.dataset.filter || "all";
+            filterBtns.forEach((b) =>
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false"),
+            );
+            renderExplorer();
+          });
+        });
+        search?.addEventListener("input", renderExplorer);
+        renderExplorer();
+
+        document.querySelectorAll("[data-copy]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const text = btn.getAttribute("data-copy") || "";
+            if (!text || !navigator.clipboard) return;
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => {
+              btn.textContent = prev;
+            }, 1200);
+          });
+        });
+
+        const lightbox = document.getElementById("lightbox");
+        const lightboxImg = document.getElementById("lightbox-img");
+        const lightboxTitle = document.getElementById("lightbox-title");
+        document.querySelectorAll("[data-zoom-src]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (!lightbox || !lightboxImg || !lightboxTitle) return;
+            lightboxImg.setAttribute("src", btn.getAttribute("data-zoom-src") || "");
+            lightboxTitle.textContent = btn.getAttribute("data-zoom-title") || "Preview";
+            lightbox.showModal();
+          });
+        });
+        document.getElementById("lightbox-close")?.addEventListener("click", () => {
+          lightbox?.close();
+        });
+        lightbox?.addEventListener("click", (ev) => {
+          if (ev.target === lightbox) lightbox.close();
+        });
+
+        document.getElementById("md-close")?.addEventListener("click", () => {
+          const viewer = document.getElementById("md-viewer");
+          if (viewer) viewer.hidden = true;
+          history.pushState(null, "", location.pathname);
+        });
+      })();
+    </script>
+  </body>
+</html>

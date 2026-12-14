@@ -12,12 +12,13 @@ export default tseslint.config(
       "coverage/**",
       "raw_inputs/**",
       "output/**",
+      "docs/assets/js/**",
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "site-src/**/*.ts"],
     languageOptions: {
       globals: globals.browser,
     },

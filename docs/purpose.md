@@ -4,7 +4,10 @@
 
 Enterprise knowledge architectures routinely span four distinct abstraction layers: upper formal foundations (BFO), cross-domain middle ontologies (CCO, PROV-O, SOSA), domain schemas and SHACL rules, and interconnected operational Knowledge Graphs (KGs). Inspecting these layers in flat `.ttl` or JSON files hides cross-tier inheritance (`rdfs:subClassOf`), obscures inter-graph bridges across operational silos, and makes it difficult to trace why an operational instance obeys a given domain or upper-foundation constraint.
 
-`ontology-graph-visualizer` solves this by projecting all four tiers onto stacked horizontal plates in an interactive 3D space where users can freely orbit, tilt, filter tiers, invert the vertical hierarchy between **Crown** and **Roots**, and click any node to inspect its properties, constraints, grouped edges, and full cross-tier lineage.
+`ontology-graph-visualizer` solves this by projecting all four tiers onto stacked horizontal plates in an interactive 3D space where users can freely orbit, tilt, filter tiers, invert the vertical hierarchy between **Crown** and **Roots**, edit nodes/edges with `move-xz` plate dragging, and click any node to inspect its properties, constraints, grouped edges, and full cross-tier lineage.
+
+![4-Tier Ontology Architecture and Crown/Roots Elevation](assets/examples/four-tier-saas-architecture.svg)
+*Four-tier plate architecture showing the BFO 2020 SaaS/DevSecOps stack, Crown ↔ Roots 450 ms flip geometry, and safety bounds.*
 
 ## Why 4-Tier Ontology Visualization Matters
 
@@ -36,6 +39,15 @@ Selecting `MobileKey_441` or `Room_204` highlights:
 - **Intra-graph** links within a single KG (e.g., `MobileKey_441` -> `Door_Lock_204`),
 - **Inter-graph** links bridging Tier 4 KGs (e.g., `hotel-ops` <-> `smart-building-iot` <-> `security-network`), and
 - **Cross-tier** links climbing from Tier 4 instances through Tier 3 (`hosp:MobileKey`), Tier 2 (`cco:AuthenticationToken`), and Tier 1 (`bfo:InformationContentEntity`).
+
+## SaaS Cloud, DevSecOps & AI Platform Reference Stack (BFO 2020)
+
+`buildSaasDevOpsStack()` (`src/ingest/saasDevOpsStack.ts`, loadable from **Stack & KGs**) provides a second, production-scale 4-tier stack (`15` subgraphs, `127` nodes, `218` edges, `0` pruned):
+
+1. **Tier 1 (`bfo-2020`):** Basic Formal Ontology 2020 (ISO/IEC 21838-2) with canonical OBO Foundry PURLs (`bfo:BFO_0000001`..`BFO_0000040`).
+2. **Tier 2 (Software & Cyber Middle Tiers):** CCO 2.0 (`cco-software-bridge`), IAO & Software Ontology (`iao-swo-middle`), W3C PROV-O (`provo-sdlc-middle`), and UCO + MITRE D3FEND (`uco-d3fend-middle`).
+3. **Tier 3 (Domain Ontologies + SHACL Gates):** `cloud-infra-domain`, `cicd-deploy-domain`, `secscan-appsec-domain`, `ops-oncall-domain`, `soc-cirt-domain`, and `saas-dev-vertical`.
+4. **Tier 4 (Operational KGs):** `kg-cloud-network` (VPCs, subnets, EKS, Istio, Envoy, Kong), `kg-microservices-ai` (LiteLLM AI Gateway, 3 MCP servers, microservices, tenant portal), `kg-cicd-secscan` (CI `#942`, Semgrep/Trivy, SBOM, Cosign, ArgoCD canary), and `kg-ops-soc-cirt` (SLO, PagerDuty escalation/page, SIEM rule, CIRT case, Envoy/Istio containment).
 
 ## Threat Model & Security Controls
 

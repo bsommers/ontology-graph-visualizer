@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" width="1120" height="420" role="img" aria-label="CLI Export, Vite Chunk Splitting, and 8-Tier Verification Pipeline">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#04070f" />
+      <stop offset="50%" stop-color="#081022" />
+      <stop offset="100%" stop-color="#040814" />
+    </linearGradient>
+    <pattern id="minor-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#38bdf8" stroke-width="0.5" stroke-opacity="0.08" />
+    </pattern>
+    <pattern id="major-grid" width="96" height="96" patternUnits="userSpaceOnUse">
+      <rect width="96" height="96" fill="url(#minor-grid)" />
+      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="#00e5ff" stroke-width="0.9" stroke-opacity="0.18" />
+      <circle cx="0" cy="0" r="1.5" fill="#00e5ff" fill-opacity="0.35" />
+    </pattern>
+  </defs>
+
+  <rect width="1120" height="420" fill="url(#bg-grad)" />
+  <rect width="1120" height="420" fill="url(#major-grid)" />
+  <rect x="20" y="20" width="1080" height="380" rx="14" fill="#0b1428" fill-opacity="0.65" stroke="#00e5ff" stroke-opacity="0.35" stroke-width="1.5" />
+  <path d="M 20 36 L 20 20 L 36 20 M 1084 20 L 1100 20 L 1100 36 M 20 384 L 20 400 L 36 400 M 1084 400 L 1100 400 L 1100 384" fill="none" stroke="#00e5ff" stroke-width="2.5" />
+
+  <text x="44" y="56" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700">CLI EXPORT, DYNAMIC CHUNK SPLITTING &amp; 8-TIER VERIFICATION GATE</text>
+  <text x="44" y="78" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="12">scripts/export-ir.ts · vite.config.ts (Rolldown codeSplitting) · scripts/verify.sh (PASS 22/22)</text>
+
+  <!-- Card 1: export-ir.ts -->
+  <g transform="translate(48, 108)">
+    <rect width="320" height="264" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#00e5ff" stroke-width="1.5" />
+    <text x="18" y="30" fill="#00e5ff" font-family="ui-monospace, monospace" font-size="13" font-weight="700">CLI: scripts/export-ir.ts</text>
+    <rect x="18" y="48" width="284" height="84" rx="6" fill="#040814" stroke="#38bdf8" stroke-opacity="0.35" />
+    <text x="28" y="70" fill="#5eead4" font-family="ui-monospace, monospace" font-size="11">--sample | --sample-stack</text>
+    <text x="28" y="90" fill="#5eead4" font-family="ui-monospace, monospace" font-size="11">&lt;input.ttl|json&gt; [--output path]</text>
+    <text x="28" y="110" fill="#5eead4" font-family="ui-monospace, monospace" font-size="11">--format scene-ir|stack-json|turtle|summary</text>
+    <text x="18" y="158" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">Features</text>
+    <text x="18" y="180" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Auto-detects stack-1.0.0 bundles</text>
+    <text x="18" y="200" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Preserves manualOffsets XZ</text>
+    <text x="18" y="220" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• --include-ogv-metadata for Turtle</text>
+    <text x="18" y="240" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="11">• Exit: 0 ok · 1 io/parse · 2 usage</text>
+  </g>
+
+  <!-- Card 2: Vite Chunk Splitting -->
+  <g transform="translate(400, 108)">
+    <rect width="320" height="264" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#38bdf8" stroke-width="1.5" />
+    <text x="18" y="30" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="13" font-weight="700">BUILD: VITE CHUNK SPLITTING</text>
+    <text x="18" y="58" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">Initial Entry (App + lumagrid)</text>
+    <text x="18" y="78" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• index.js: ~290 kB (76 kB gz)</text>
+    <text x="18" y="96" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• vendor-react.js: ~219 kB (68 kB gz)</text>
+    <line x1="18" y1="116" x2="302" y2="116" stroke="#38bdf8" stroke-opacity="0.3" />
+    <text x="18" y="140" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">Lazy WebGL Chunk (App.tsx import())</text>
+    <text x="18" y="160" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• OntologySceneRenderer.js: ~58 kB</text>
+    <text x="18" y="178" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• three-core.js: ~208 kB</text>
+    <text x="18" y="196" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• three-engine.js: ~353 kB</text>
+    <text x="18" y="236" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="11">0 Vite &gt;500 kB warnings · 273 ms</text>
+  </g>
+
+  <!-- Card 3: verify.sh 8-tier gate -->
+  <g transform="translate(752, 108)">
+    <rect width="320" height="264" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#00ff9d" stroke-width="1.5" />
+    <text x="18" y="30" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="13" font-weight="700">GATE: bash scripts/verify.sh</text>
+    <text x="18" y="58" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">22 Stages Across 8 Test Tiers</text>
+    <text x="18" y="82" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• lint (tsc + eslint --max-warnings 0)</text>
+    <text x="18" y="100" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• smoke + 9 unit suites</text>
+    <text x="18" y="118" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• 4 integration + system E2E</text>
+    <text x="18" y="136" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• 2 perf + stress + torture WebGL</text>
+    <text x="18" y="154" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• 2 security bounds suites</text>
+    <rect x="18" y="176" width="284" height="68" rx="6" fill="#040814" stroke="#00ff9d" stroke-opacity="0.4" />
+    <text x="28" y="198" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="12" font-weight="700">PASS 22/22 16s</text>
+    <text x="28" y="218" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Logs: target/verify/report.md</text>
+    <text x="28" y="234" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Fail excerpts: &lt;stage&gt;/fail.txt</text>
+  </g>
+</svg>

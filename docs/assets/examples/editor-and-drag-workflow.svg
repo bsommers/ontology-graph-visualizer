@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 440" width="1120" height="440" role="img" aria-label="Interactive Ontology Editor, Click-to-Link, and XZ Drag Workflow">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#04070f" />
+      <stop offset="50%" stop-color="#081022" />
+      <stop offset="100%" stop-color="#040814" />
+    </linearGradient>
+    <pattern id="minor-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#38bdf8" stroke-width="0.5" stroke-opacity="0.08" />
+    </pattern>
+    <pattern id="major-grid" width="96" height="96" patternUnits="userSpaceOnUse">
+      <rect width="96" height="96" fill="url(#minor-grid)" />
+      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="#00e5ff" stroke-width="0.9" stroke-opacity="0.18" />
+      <circle cx="0" cy="0" r="1.5" fill="#00e5ff" fill-opacity="0.35" />
+    </pattern>
+    <filter id="neon-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1120" height="440" fill="url(#bg-grad)" />
+  <rect width="1120" height="440" fill="url(#major-grid)" />
+  <rect x="20" y="20" width="1080" height="400" rx="14" fill="#0b1428" fill-opacity="0.65" stroke="#00e5ff" stroke-opacity="0.35" stroke-width="1.5" />
+  <path d="M 20 36 L 20 20 L 36 20 M 1084 20 L 1100 20 L 1100 36 M 20 404 L 20 420 L 36 420 M 1084 420 L 1100 420 L 1100 404" fill="none" stroke="#00e5ff" stroke-width="2.5" />
+
+  <text x="44" y="56" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700">INTERACTIVE EDITOR, CLICK-TO-LINK &amp; XZ PLATE-CONSTRAINED DRAG</text>
+  <text x="44" y="78" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="12">src/ui/EditorPanel.tsx -&gt; src/model/editorCommands.ts -&gt; src/model/editorHistory.ts -&gt; src/scene/OntologySceneRenderer.ts</text>
+
+  <!-- Step 1: UI Interaction Modes -->
+  <g transform="translate(48, 108)">
+    <rect width="235" height="278" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#00e5ff" stroke-width="1.5" />
+    <text x="16" y="30" fill="#00e5ff" font-family="ui-monospace, monospace" font-size="13" font-weight="700">1. AUTHORING MODES</text>
+    <text x="16" y="58" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">Form &amp; Axiom Editor</text>
+    <text x="16" y="76" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">CRUD nodes, edges, SHACL</text>
+    <text x="16" y="92" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">T1-T2 locked by default</text>
+    <text x="16" y="122" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">Click-to-Link (Pick)</text>
+    <text x="16" y="140" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Pick source -&gt; target in 3D</text>
+    <text x="16" y="170" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">Move XZ (Plate Drag)</text>
+    <text x="16" y="188" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">THREE.Plane ray projection</text>
+    <text x="16" y="204" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Y locked to tier plate</text>
+    <text x="16" y="234" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">Source Tab (JSON/TTL)</text>
+    <text x="16" y="252" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Live validation + ogv: flag</text>
+  </g>
+
+  <path d="M 283 247 L 315 247" stroke="#00e5ff" stroke-width="2" filter="url(#neon-glow)" />
+
+  <!-- Step 2: Pure Transactional Core -->
+  <g transform="translate(315, 108)">
+    <rect width="250" height="278" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#38bdf8" stroke-width="1.5" />
+    <text x="16" y="30" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="13" font-weight="700">2. PURE COMMAND CORE</text>
+    <text x="16" y="58" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">applyEditorOp(stack, op)</text>
+    <text x="16" y="80" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Node/Edge/Subgraph CRUD</text>
+    <text x="16" y="98" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• previewDeleteNodeImpact()</text>
+    <text x="16" y="116" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Prunes manualOffsets on del</text>
+    <text x="16" y="134" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• composeStack() + validate</text>
+    <line x1="16" y1="154" x2="234" y2="154" stroke="#38bdf8" stroke-opacity="0.3" />
+    <text x="16" y="178" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">EditorHistoryState</text>
+    <text x="16" y="198" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Immutable snapshots (100)</text>
+    <text x="16" y="216" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Coalesce window: 600 ms</text>
+    <text x="16" y="234" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Ctrl+Z / Ctrl+Shift+Z</text>
+    <text x="16" y="256" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="11">Zero DOM/WebGL imports</text>
+  </g>
+
+  <path d="M 565 247 L 597 247" stroke="#00e5ff" stroke-width="2" filter="url(#neon-glow)" />
+
+  <!-- Step 3: Zero-Alloc GPU Update -->
+  <g transform="translate(597, 108)">
+    <rect width="235" height="278" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#a78bfa" stroke-width="1.5" />
+    <text x="16" y="30" fill="#a78bfa" font-family="ui-monospace, monospace" font-size="13" font-weight="700">3. IN-PLACE GPU SYNC</text>
+    <text x="16" y="58" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">OntologySceneRenderer</text>
+    <text x="16" y="80" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• InstancedMesh.setMatrixAt</text>
+    <text x="16" y="98" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• Incident Bezier re-route</text>
+    <text x="16" y="116" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• computeBoundingSphere()</text>
+    <text x="16" y="134" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">• pointercancel revert</text>
+    <line x1="16" y1="154" x2="219" y2="154" stroke="#a78bfa" stroke-opacity="0.3" />
+    <text x="16" y="180" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">onNodeDragEnd</text>
+    <text x="16" y="200" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Dispatches COMMIT_NODE_OFFSET</text>
+    <text x="16" y="218" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">with { dx, dz } onto stack</text>
+    <text x="16" y="256" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="11">0 GPU leaks across reloads</text>
+  </g>
+
+  <path d="M 832 247 L 864 247" stroke="#00e5ff" stroke-width="2" filter="url(#neon-glow)" />
+
+  <!-- Step 4: Lossless Persistence -->
+  <g transform="translate(864, 108)">
+    <rect width="208" height="278" rx="10" fill="#0b1428" fill-opacity="0.94" stroke="#00ff9d" stroke-width="1.5" />
+    <text x="16" y="30" fill="#00ff9d" font-family="ui-monospace, monospace" font-size="13" font-weight="700">4. ROUND-TRIP I/O</text>
+    <text x="16" y="58" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">stack-1.0.0 JSON</text>
+    <text x="16" y="78" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Canonical lossless bundle</text>
+    <text x="16" y="96" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Preserves manualOffsets</text>
+    <line x1="16" y1="118" x2="192" y2="118" stroke="#00ff9d" stroke-opacity="0.3" />
+    <text x="16" y="142" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">Turtle (.ttl) Export</text>
+    <text x="16" y="162" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Standard RDF/OWL/SHACL</text>
+    <text x="16" y="180" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">+ opt-in ogv: metadata</text>
+    <line x1="16" y1="202" x2="192" y2="202" stroke="#00ff9d" stroke-opacity="0.3" />
+    <text x="16" y="226" fill="#f0f6fc" font-family="ui-monospace, monospace" font-size="12">Scene IR (1.0.0)</text>
+    <text x="16" y="246" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Deterministic JSON IR</text>
+    <text x="16" y="264" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">&amp; text stack summary</text>
+  </g>
+</svg>
