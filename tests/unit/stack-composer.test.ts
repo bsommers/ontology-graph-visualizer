@@ -385,3 +385,59 @@ describe("reorderTierModule", () => {
     ).toBe(false);
   });
 });
+
+describe("reordered stacks", () => {
+  it("keeps Tier 2, 3 and 4 module order through save and load", () => {
+    const extra = TIER2_MIDDLE_CATALOG.find((e) => e.module.id !== "cco-bridge")!;
+    let stack = addOrReplaceTierModule(
+      buildDefaultOntologyStack(),
+      2,
+      extra.module,
+      "append",
+      extra.bridgeLinks,
+    );
+    for (const tier of [2, 3, 4] as const) {
+      const modules =
+        tier === 2 ? stack.tier2Middle : tier === 3 ? stack.tier3Domains : stack.tier4Graphs;
+      const res = reorderTierModule(stack, tier, modules[0].id, "down");
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        stack = res.stack;
+      }
+    }
+    const reloaded = loadStackFromString(saveStackToJson(stack));
+    expect(reloaded.ok).toBe(true);
+    if (!reloaded.ok) {
+      return;
+    }
+    const ids = (mods: readonly { readonly id: string }[]) => mods.map((m) => m.id);
+    expect(ids(reloaded.value.tier2Middle)).toEqual([extra.module.id, "cco-bridge"]);
+    expect(ids(reloaded.value.tier3Domains)).toEqual(["iot-sec-domain", "hosp-domain"]);
+    expect(ids(reloaded.value.tier4Graphs)).toEqual(ids(stack.tier4Graphs));
+  });
+
+  it("composes the earlier module's definition of a shared node id (DATA-02-A1)", () => {
+    const base = buildDefaultOntologyStack();
+    const [first, second] = base.tier4Graphs;
+    const shared = first.nodes[0];
+    const stack = {
+      ...base,
+      tier4Graphs: [
+        first,
+        {
+          ...second,
+          nodes: [...second.nodes, { ...shared, label: "Other definition", graphId: second.id }],
+        },
+      ],
+    };
+    const labelOf = (s: typeof stack) =>
+      composeStack(s).document.nodes.find((n) => n.id === shared.id)?.label;
+    expect(labelOf(stack)).toBe(shared.label);
+
+    const res = reorderTierModule(stack, 4, second.id, "up");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(labelOf(res.stack as typeof stack)).toBe("Other definition");
+    }
+  });
+});
