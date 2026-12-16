@@ -74,11 +74,11 @@
   2. User can reorder Tier 2–4 modules/subgraphs in `StackManagerPanel` with deterministic layout updates and Undo/Redo support.
   3. A repeatable Playwright WebGL + Pages smoke script verifies both `dist/` and `docs/` with 0 console/page errors.
 
-**Plans:** 3 plans in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser)
+**Plans:** 1/3 plans executed in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser)
 
 Plans:
 **Wave 1**
-- [ ] 08-01-PLAN.md — Viewport search/filter bar & focus jump (wave 1, UX-01)
+- [x] 08-01-PLAN.md — Viewport search/filter bar & focus jump (wave 1, UX-01)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 08-02-PLAN.md — StackManagerPanel module reordering & undo integration (wave 2, DATA-02)
@@ -97,4 +97,4 @@ Plans:
 | 5. Interactive Editor & XZ Dragging | v1.1 | 3/3 | Complete | 2026-11-30 |
 | 6. Shaders, Chunking & BFO 2020 Stack | v1.1 | 3/3 | Complete | 2026-12-13 |
 | 7. GitHub Pages, Viewer & User Manual | v1.1 | 1/1 | Complete | 2026-12-14 |
-| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 0/3 | Not started | - |
+| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 1/3 | In Progress | - |

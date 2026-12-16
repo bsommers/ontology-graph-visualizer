@@ -1,6 +1,6 @@
 ---
-status: Phase 8 planned (3 plans, 3 waves), not yet executed
-next: /gsd-execute-phase 8
+status: Phase 8 executing; plan 08-01 complete (1 of 3)
+next: execute plan 08-02
 ---
 
 # Checkpoint — Ontology Graph Visualizer — 2026-12-16
@@ -9,14 +9,12 @@ next: /gsd-execute-phase 8
 
 ## Done
 - Phase 8 (`v1.2`) research, UI-SPEC, pattern map, validation map and plans `08-01..03` in `.planning/phases/OGV-08-*/`.
-- Plan checker: 0 blockers, 3 warnings, 2 info. Verify-command probes: 0 findings. Requirements 3/3 covered.
-- Validation map drift fixed. Accepted as is: plan 01 has 11 files and plan 02 has 10 (size warnings).
-- No implementation code changed, so no tests were run.
+- Plan 08-01 (UX-01 search and filter bar): commits `879f3d5..e5a22d2`; `bash scripts/verify.sh` PASS 24/24 and `pnpm run build` passed. See `08-01-SUMMARY.md`.
 
-## Before executing
+## Open
+- Browser behaviour of the search bar is not exercised yet (plan 08-03 smoke script).
 - Honoring declared module order changes how some existing stacks look (Hospitality Tier 4, SaaS Tier 3).
-- Search highlight replaces the selection neighborhood highlight while active.
-- Unplanned bug: `createInitialVisualizerState` checks id `hospitality-it-sec-4tier`, sample id is `hospitality-it-security-4tier`.
+- Deferred items, including the `createInitialVisualizerState` sample-id mismatch, are in the phase `deferred-items.md`.
 
 ## Next
-1. `/gsd-execute-phase 8`
+1. Plan 08-02, then 08-03.

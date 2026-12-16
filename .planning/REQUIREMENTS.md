@@ -26,7 +26,7 @@
 
 ### Viewport & Authoring UX
 
-- [ ] **UX-01**: Live node/edge search and tier/predicate filter bar in the viewport header with focus jump
+- [x] **UX-01**: Live node/edge search and tier/predicate filter bar in the viewport header with focus jump
 - [ ] **DATA-02**: Subgraph/module ordering controls in `StackManagerPanel`
 - [ ] **TEST-01**: Repeatable Playwright headless WebGL E2E smoke test script integrated with `scripts/`
 
@@ -56,7 +56,7 @@
 | UI-01 | Phase 5 | Complete |
 | DATA-01 | Phase 6 | Complete |
 | DOCS-01 | Phase 7 | Complete |
-| UX-01 | Phase 8 | Pending |
+| UX-01 | Phase 8 | Complete |
 | DATA-02 | Phase 8 | Pending |
 | TEST-01 | Phase 8 | Pending |
 
