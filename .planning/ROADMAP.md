@@ -65,12 +65,12 @@
   1. User can search nodes/edges by label, ID, or tier in the viewport and jump camera focus directly to matches.
   2. User can reorder Tier 2–4 modules/subgraphs in `StackManagerPanel` with deterministic layout updates and Undo/Redo support.
   3. A repeatable Playwright WebGL + Pages smoke script verifies both `dist/` and `docs/` with 0 console/page errors.
-**Plans**: TBD (run `/gsd-plan-phase 8` when ready)
+**Plans:** 3 plans in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser)
 
 Plans:
-- [ ] 08-01: Viewport search/filter bar & focus jump
-- [ ] 08-02: StackManagerPanel module reordering & undo integration
-- [ ] 08-03: Automated Playwright WebGL & Pages fidelity smoke target
+- [ ] 08-01-PLAN.md — Viewport search/filter bar & focus jump (wave 1, UX-01)
+- [ ] 08-02-PLAN.md — StackManagerPanel module reordering & undo integration (wave 2, DATA-02)
+- [ ] 08-03-PLAN.md — Automated Playwright WebGL & Pages fidelity smoke target (wave 3, TEST-01)
 
 ## Progress
 
