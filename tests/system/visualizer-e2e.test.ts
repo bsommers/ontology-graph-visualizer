@@ -577,3 +577,32 @@ describe("UX-01 search highlight and focus jump", () => {
     renderer.dispose();
   });
 });
+
+describe("DATA-02 module reorder", () => {
+  it("moves a Tier 4 KG down, rearranges the plate, and restores on Undo/Redo", () => {
+    const initial = createInitialVisualizerState(buildHospitalitySampleDocument());
+    const nodePositions = (doc: typeof initial.document) => computeSceneLayout(doc).nodes;
+    const hotelNode = initial.document.nodes.find((n) => n.graphId === "hotel-ops")!;
+    const before = nodePositions(initial.document);
+
+    const moved = visualizerReducer(initial, {
+      type: "REORDER_MODULE",
+      tier: 4,
+      moduleId: "hotel-ops",
+      direction: "down",
+    });
+    expect(moved.stack.tier4Graphs.map((m) => m.id)).toEqual([
+      "smart-building-iot",
+      "hotel-ops",
+      "security-network",
+    ]);
+    const after = nodePositions(moved.document);
+    expect(after[hotelNode.id]?.position).not.toEqual(before[hotelNode.id]?.position);
+
+    const undone = visualizerReducer(moved, { type: "UNDO" });
+    expect(nodePositions(undone.document)).toEqual(before);
+
+    const redone = visualizerReducer(undone, { type: "REDO" });
+    expect(nodePositions(redone.document)).toEqual(after);
+  });
+});

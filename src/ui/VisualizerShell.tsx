@@ -1352,6 +1352,9 @@ export function VisualizerShell({
                 onRemoveTierModule={(tier, moduleId) =>
                   dispatch({ type: "REMOVE_MODULE", tier, moduleId })
                 }
+                onReorderTierModule={(tier, moduleId, direction) =>
+                  dispatch({ type: "REORDER_MODULE", tier, moduleId, direction })
+                }
                 onCreateKnowledgeGraph={(input) =>
                   dispatch({ type: "CREATE_KG", input })
                 }

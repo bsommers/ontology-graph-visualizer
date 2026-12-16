@@ -473,6 +473,7 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
           onSwapFoundation={() => {}}
           onLoadTierModule={() => {}}
           onRemoveTierModule={() => {}}
+          onReorderTierModule={() => {}}
           onCreateKnowledgeGraph={() => {}}
           onAddKnowledgeGraphNode={() => {}}
           onLinkNodes={() => {}}

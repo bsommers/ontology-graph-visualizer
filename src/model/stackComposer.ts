@@ -403,6 +403,45 @@ export function removeTierModule(
   };
 }
 
+/**
+ * Swaps a Tier 2, 3 or 4 module with its neighbour. Module contents are untouched.
+ * A move past the first or last position returns the same stack object.
+ */
+export function reorderTierModule(
+  stack: OntologyStackState,
+  tier: 2 | 3 | 4,
+  moduleId: string,
+  direction: "up" | "down",
+): StackMutationResult {
+  const key =
+    tier === 2
+      ? "tier2Middle"
+      : tier === 3
+        ? "tier3Domains"
+        : tier === 4
+          ? "tier4Graphs"
+          : null;
+  if (key === null) {
+    return { ok: false, error: `Tier ${String(tier)} modules cannot be reordered` };
+  }
+
+  const modules = stack[key];
+  const index = modules.findIndex((m) => m.id === moduleId);
+  if (index < 0) {
+    return { ok: false, error: `Module "${moduleId}" does not exist in Tier ${tier}` };
+  }
+
+  const target = direction === "up" ? index - 1 : index + 1;
+  if (target < 0 || target >= modules.length) {
+    return { ok: true, stack };
+  }
+
+  const reordered = [...modules];
+  reordered[index] = modules[target];
+  reordered[target] = modules[index];
+  return { ok: true, stack: { ...stack, [key]: reordered } };
+}
+
 /** Creates a new Tier 4 Knowledge Graph module with a guaranteed unique ID. */
 export function createKnowledgeGraph(
   stack: OntologyStackState,

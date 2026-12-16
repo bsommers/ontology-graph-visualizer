@@ -43,6 +43,11 @@ export interface StackManagerPanelProps {
     externalLinks?: readonly OntologyEdge[],
   ) => void;
   readonly onRemoveTierModule: (tier: 2 | 3 | 4, moduleId: string) => void;
+  readonly onReorderTierModule: (
+    tier: 2 | 3 | 4,
+    moduleId: string,
+    direction: "up" | "down",
+  ) => void;
   readonly onCreateKnowledgeGraph: (input: CreateKnowledgeGraphInput) => void;
   readonly onAddKnowledgeGraphNode: (input: AddKnowledgeGraphNodeInput) => void;
   readonly onLinkNodes: (input: LinkStackNodesInput) => void;
@@ -82,6 +87,7 @@ export function StackManagerPanel({
   onSwapFoundation,
   onLoadTierModule,
   onRemoveTierModule,
+  onReorderTierModule,
   onCreateKnowledgeGraph,
   onAddKnowledgeGraphNode,
   onLinkNodes,
@@ -546,11 +552,31 @@ export function StackManagerPanel({
               {stack.tier4Graphs.map((mod) => (
                 <div
                   key={mod.id}
+                  data-testid="tier4-module-row"
+                  data-module-id={mod.id}
                   style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4px" }}
                 >
                   <span>
                     {mod.name} ({mod.nodes.length})
                   </span>
+                  <button
+                    type="button"
+                    data-testid={`module-move-up-${mod.id}`}
+                    aria-label={`Move ${mod.name || mod.id} up in Tier 4`}
+                    style={buttonStyle}
+                    onClick={() => onReorderTierModule(4, mod.id, "up")}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`module-move-down-${mod.id}`}
+                    aria-label={`Move ${mod.name || mod.id} down in Tier 4`}
+                    style={buttonStyle}
+                    onClick={() => onReorderTierModule(4, mod.id, "down")}
+                  >
+                    ↓
+                  </button>
                   <button
                     type="button"
                     style={buttonStyle}

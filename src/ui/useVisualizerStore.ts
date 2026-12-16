@@ -32,6 +32,7 @@ import {
   createKnowledgeGraph,
   extractStackFromDocument,
   removeTierModule,
+  reorderTierModule,
   swapFoundationModule,
   type AddKnowledgeGraphNodeInput,
   type CreateKnowledgeGraphInput,
@@ -133,6 +134,12 @@ export type VisualizerAction =
       readonly externalLinks?: readonly OntologyEdge[];
     }
   | { readonly type: "REMOVE_MODULE"; readonly tier: 2 | 3 | 4; readonly moduleId: string }
+  | {
+      readonly type: "REORDER_MODULE";
+      readonly tier: 2 | 3 | 4;
+      readonly moduleId: string;
+      readonly direction: "up" | "down";
+    }
   | { readonly type: "CREATE_KG"; readonly input: CreateKnowledgeGraphInput }
   | { readonly type: "ADD_KG_NODE"; readonly input: AddKnowledgeGraphNodeInput }
   | { readonly type: "LINK_NODES"; readonly input: LinkStackNodesInput }
@@ -578,6 +585,34 @@ export function visualizerReducer(
       const nextStack = removeTierModule(state.stack, action.tier, action.moduleId);
       return applyStackUpdate(state, nextStack, {
         label: `Remove Tier ${action.tier} module "${action.moduleId}"`,
+      });
+    }
+    case "REORDER_MODULE": {
+      const res = reorderTierModule(
+        state.stack,
+        action.tier,
+        action.moduleId,
+        action.direction,
+      );
+      if (!res.ok) {
+        return {
+          ...state,
+          errorMessage: `Action failed: ${res.error}. Verify stack validity or click Undo in the toolbar to restore the previous layout.`,
+        };
+      }
+      // Boundary move: keep the state object so no history entry is pushed.
+      if (res.stack === state.stack) {
+        return state;
+      }
+      const modules =
+        action.tier === 2
+          ? state.stack.tier2Middle
+          : action.tier === 3
+            ? state.stack.tier3Domains
+            : state.stack.tier4Graphs;
+      const mod = modules.find((m) => m.id === action.moduleId);
+      return applyStackUpdate(state, res.stack, {
+        label: `Reorder Tier ${action.tier} "${mod?.name || action.moduleId}" ${action.direction}`,
       });
     }
     case "CREATE_KG": {

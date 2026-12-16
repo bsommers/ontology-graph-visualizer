@@ -51,6 +51,7 @@ export {
   linkStackNodes,
   makeUniqueId,
   removeTierModule,
+  reorderTierModule,
   slugifyId,
   swapFoundationModule,
   unlinkStackEdge,
