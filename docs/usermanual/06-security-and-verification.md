@@ -7,6 +7,7 @@
 - [XSS & URI Sanitization](#xss--uri-sanitization)
 - [WebGL Context Loss & GPU Disposal](#webgl-context-loss--gpu-disposal)
 - [8-Tier Verification Runner (`scripts/verify.sh`)](#8-tier-verification-runner-scriptsverifysh)
+- [Browser Smoke Test](#browser-smoke-test)
 
 ## Ingest & Model Bounds
 
@@ -26,7 +27,28 @@ Untrusted `.json`, `.stack.json`, and `.ttl` payloads are bounded by `DEFAULT_IN
 
 ```bash
 bash scripts/verify.sh --quick   # lint (tsc + eslint) + smoke + unit
-bash scripts/verify.sh           # all 22 targets across 8 test tiers
+bash scripts/verify.sh           # lint plus every test file across 8 test tiers
 bash scripts/verify.sh --list    # list <stage>\t<tier> inventory
 bash scripts/verify.sh --failed  # rerun only failed targets
+bash scripts/verify.sh --browser # build, then the headless browser smoke
 ```
+
+## Browser Smoke Test
+
+The default and `--quick` runs are Node-only. The browser smoke drives headless Chromium with software WebGL (SwiftShader) against the built app and the Pages docs:
+
+```bash
+bash scripts/verify.sh --browser          # pnpm run build, then the smoke
+pnpm run build && pnpm run smoke:webgl    # the same two steps by hand
+```
+
+`pnpm run smoke:webgl` alone tests whatever is already in `dist/`. It prints one `ok - ...` line per check and ends with `SMOKE PASS <n> checks`, or `SMOKE FAIL: <reason>` with exit code 1. A console error, page error, failed or 4xx request, or non-loopback request fails the run. It serves files on an ephemeral `127.0.0.1` port.
+
+It needs an existing Playwright (`playwright-core` or `playwright`, project or system-wide) and Chromium. **It never downloads a browser or installs packages**, and fails if either is missing. Two environment variables override discovery:
+
+| Variable | Value |
+| --- | --- |
+| `PLAYWRIGHT_MODULE_PATH` | Path to the Playwright `index.mjs` |
+| `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Path to a Chromium or headless-shell binary |
+
+Without the second variable, the Playwright cache (`PLAYWRIGHT_BROWSERS_PATH`, default `~/.cache/ms-playwright`) is searched using the Linux layout; on other platforms set the executable path. The smoke does not check real GPU drivers or judge colors.
