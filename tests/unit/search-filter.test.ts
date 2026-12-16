@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SEARCH_FILTER,
+  MAX_VISIBLE_SEARCH_MATCHES,
   extractDistinctPredicates,
   filterSceneEntities,
+  getMatchWindowStart,
   isSearchFilterActive,
+  stepMatchIndex,
   type SceneSearchFilter,
 } from "../../src/model/searchFilter";
 import type { OntologySceneDocument } from "../../src/model/ontologyGraph";
@@ -160,5 +163,25 @@ describe("UX-01 scene search and filter", () => {
       edges: DOC.edges.slice(0, 2).map((edge, i) => ({ ...edge, predicate: i ? "Zeta" : "alpha" })),
     };
     expect(extractDistinctPredicates(mixedCase)).toEqual(["Zeta", "alpha"]);
+  });
+});
+
+describe("UX-01 match cycling", () => {
+  it("steps the active match and wraps at both ends", () => {
+    expect(stepMatchIndex(-1, 0, 1)).toBe(-1);
+    expect(stepMatchIndex(2, 0, -1)).toBe(-1);
+    expect(stepMatchIndex(-1, 3, 1)).toBe(0);
+    expect(stepMatchIndex(-1, 3, -1)).toBe(2);
+    expect(stepMatchIndex(2, 3, 1)).toBe(0);
+    expect(stepMatchIndex(0, 3, -1)).toBe(2);
+    expect(stepMatchIndex(0, 1, 1)).toBe(0);
+  });
+
+  it("keeps the active row inside the visible window", () => {
+    expect(MAX_VISIBLE_SEARCH_MATCHES).toBe(50);
+    expect(getMatchWindowStart(-1, 120)).toBe(0);
+    expect(getMatchWindowStart(49, 120)).toBe(0);
+    expect(getMatchWindowStart(50, 120)).toBe(1);
+    expect(getMatchWindowStart(119, 120)).toBe(70);
   });
 });
