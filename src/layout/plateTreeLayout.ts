@@ -1059,6 +1059,7 @@ function packTierGravity(
   };
 
   const bucketMass = new Map<string, number>();
+  const declaredIndex = new Map(buckets.map((b, i) => [b.graphId, i]));
   const sortedBuckets = buckets.slice().sort((a, b) => {
     let massA = bucketMass.get(a.graphId);
     if (massA === undefined) {
@@ -1079,7 +1080,7 @@ function packTierGravity(
     if (massB !== massA) {
       return massB - massA;
     }
-    return compareStringId(a.graphId, b.graphId);
+    return declaredIndex.get(a.graphId)! - declaredIndex.get(b.graphId)!;
   });
 
   const anchors = computeSpiralSubgraphAnchors(sortedBuckets, subgraphGap);
