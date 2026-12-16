@@ -22,6 +22,7 @@ import {
   createKnowledgeGraph,
   linkStackNodes,
   removeTierModule,
+  reorderTierModule,
   swapFoundationModule,
   unlinkStackEdge,
 } from "../../src/model/stackComposer";
@@ -344,6 +345,43 @@ fin:AccountHolder a owl:Class ;
           stack: { ...stack, manualOffsets: { bad: { dx: "nope", dz: 0 } } },
         }),
       ).ok,
+    ).toBe(false);
+  });
+});
+
+describe("reorderTierModule", () => {
+  it("swaps neighbours without mutating the input or touching module contents", () => {
+    const stack = {
+      ...buildDefaultOntologyStack(),
+      manualOffsets: { Room_204: { dx: 3, dz: -2 } },
+    };
+    const original = [...stack.tier4Graphs];
+    const res = reorderTierModule(stack, 4, original[1].id, "up");
+    expect(res.ok).toBe(true);
+    if (!res.ok) {
+      return;
+    }
+    expect(res.stack).not.toBe(stack);
+    expect(stack.tier4Graphs).toEqual(original);
+    expect(res.stack.tier4Graphs[0]).toBe(original[1]);
+    expect(res.stack.tier4Graphs[1]).toBe(original[0]);
+    expect(res.stack.tier4Graphs[2]).toBe(original[2]);
+    expect(res.stack.manualOffsets).toBe(stack.manualOffsets);
+    expect(res.stack.tier1Foundation).toBe(stack.tier1Foundation);
+    expect(res.stack.crossLayerLinks).toBe(stack.crossLayerLinks);
+
+    const composedIds = (s: typeof stack) =>
+      composeStack(s).document.nodes.map((n) => `${n.tier}:${n.graphId}:${n.id}`).sort();
+    expect(composedIds(res.stack as typeof stack)).toEqual(composedIds(stack));
+  });
+
+  it("returns the same stack at a boundary and rejects bad input", () => {
+    const stack = buildDefaultOntologyStack();
+    const boundary = reorderTierModule(stack, 4, stack.tier4Graphs[0].id, "up");
+    expect(boundary.ok && boundary.stack).toBe(stack);
+    expect(reorderTierModule(stack, 3, "hotel-ops", "down").ok).toBe(false);
+    expect(
+      reorderTierModule(stack, 1 as unknown as 2, "bfo-core", "down").ok,
     ).toBe(false);
   });
 });

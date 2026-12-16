@@ -7,6 +7,7 @@ import {
   TIER3_DOMAIN_CATALOG,
 } from "../../src/ingest/ontologyCatalog";
 import type { OntologySceneDocument } from "../../src/model/ontologyGraph";
+import { composeStack, type OntologyStackState } from "../../src/model/stackComposer";
 import {
   DEFAULT_SEARCH_FILTER,
   filterSceneEntities,
@@ -669,5 +670,122 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     expect(renderToStaticMarkup(<VisualizerShell initialDocument={doc} />)).not.toContain(
       'data-testid="viewport-loading"',
     );
+  });
+});
+
+function renderStackPanel(stack: OntologyStackState): string {
+  return renderToStaticMarkup(
+    <ThemeProvider theme={darkTheme}>
+      <StackManagerPanel
+        stack={stack}
+        document={composeStack(stack).document}
+        prunedEdgeCount={0}
+        onSwapFoundation={() => {}}
+        onLoadTierModule={() => {}}
+        onRemoveTierModule={() => {}}
+        onReorderTierModule={() => {}}
+        onCreateKnowledgeGraph={() => {}}
+        onAddKnowledgeGraphNode={() => {}}
+        onLinkNodes={() => {}}
+        onLoadStack={() => {}}
+        onResetDefaultStack={() => {}}
+        onError={() => {}}
+      />
+    </ThemeProvider>,
+  );
+}
+
+function buttonTag(html: string, testId: string): string {
+  return new RegExp(`<button[^>]*data-testid="${testId}"[^>]*>`).exec(html)?.[0] ?? "";
+}
+
+describe("DATA-02 module reorder controls", () => {
+  const initial = () =>
+    createInitialVisualizerState(buildHospitalitySampleDocument());
+
+  it("renders up and down controls on every Tier 2 to 4 row", () => {
+    const { stack } = initial();
+    const html = renderStackPanel(stack);
+    const tiers = [
+      [2, stack.tier2Middle],
+      [3, stack.tier3Domains],
+      [4, stack.tier4Graphs],
+    ] as const;
+    for (const [tier, modules] of tiers) {
+      expect(html).toContain(`data-testid="tier${tier}-module-row"`);
+      for (const mod of modules) {
+        expect(buttonTag(html, `module-move-up-${mod.id}`)).toContain(
+          `aria-label="Move ${mod.name.replace(/&/g, "&amp;")} up in Tier ${tier}"`,
+        );
+        expect(buttonTag(html, `module-move-down-${mod.id}`)).toContain(
+          `aria-label="Move ${mod.name.replace(/&/g, "&amp;")} down in Tier ${tier}"`,
+        );
+      }
+    }
+  });
+
+  it("disables boundary moves and both moves for a single module", () => {
+    const html = renderStackPanel(initial().stack);
+    const first = buttonTag(html, "module-move-up-hotel-ops");
+    expect(first).toContain('disabled=""');
+    expect(first).toContain('title="Already first in tier"');
+    expect(first).toContain("not-allowed");
+    const last = buttonTag(html, "module-move-down-security-network");
+    expect(last).toContain('disabled=""');
+    expect(last).toContain('title="Already last in tier"');
+    const middle = buttonTag(html, "module-move-up-smart-building-iot");
+    expect(middle).not.toContain("disabled");
+    expect(middle).toMatch(/title="Move [^"]+ up in Tier 4"/);
+    // cco-bridge is the only Tier 2 module.
+    expect(buttonTag(html, "module-move-up-cco-bridge")).toContain('disabled=""');
+    expect(buttonTag(html, "module-move-down-cco-bridge")).toContain('disabled=""');
+  });
+
+  it("shows an empty-tier hint and falls back to the id for an empty name", () => {
+    const { stack } = initial();
+    const html = renderStackPanel({
+      ...stack,
+      tier2Middle: [],
+      tier3Domains: [],
+      tier4Graphs: [{ ...stack.tier4Graphs[0], name: "" }],
+    });
+    expect(html).toContain("No Tier 2 modules loaded.");
+    expect(html).toContain("No Tier 3 modules loaded.");
+    expect(html).not.toContain("No Tier 4 modules loaded.");
+    expect(html).not.toContain('data-testid="tier2-module-row"');
+    expect(html).toContain(`hotel-ops (${stack.tier4Graphs[0].nodes.length})`);
+    expect(html).toContain('aria-label="Move hotel-ops up in Tier 4"');
+  });
+
+  it("keeps state on boundary moves and reports invalid reorders", () => {
+    const state = initial();
+    const boundary = visualizerReducer(state, {
+      type: "REORDER_MODULE",
+      tier: 4,
+      moduleId: "hotel-ops",
+      direction: "up",
+    });
+    expect(boundary).toBe(state);
+
+    const unknown = visualizerReducer(state, {
+      type: "REORDER_MODULE",
+      tier: 4,
+      moduleId: "missing",
+      direction: "up",
+    });
+    expect(unknown.errorMessage).toBe(
+      'Action failed: Module "missing" does not exist in Tier 4. Verify stack validity or click Undo in the toolbar to restore the previous layout.',
+    );
+    expect(unknown.stack).toBe(state.stack);
+
+    const foundation = visualizerReducer(state, {
+      type: "REORDER_MODULE",
+      tier: 1 as unknown as 2,
+      moduleId: "bfo-core",
+      direction: "down",
+    });
+    expect(foundation.errorMessage).toContain("Tier 1 modules cannot be reordered");
+    expect(foundation.stack).toBe(state.stack);
+    expect(foundation.history).toBe(state.history);
   });
 });
