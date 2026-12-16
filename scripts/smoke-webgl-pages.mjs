@@ -300,11 +300,339 @@ async function assertLiveCanvas(page) {
   await assertNoAlert(page);
 }
 
+const viewportCanvas = (page) => page.locator('[data-testid="ontology-viewport"] canvas');
+const settle = (page) => page.waitForTimeout(700); // longer than the 450 ms flip transition
+
+/** Canvas screenshot taken once two consecutive captures agree. */
+async function stableShot(page) {
+  await settle(page);
+  let previous = await viewportCanvas(page).screenshot();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await page.waitForTimeout(200);
+    const next = await viewportCanvas(page).screenshot();
+    if (next.equals(previous)) {
+      return next;
+    }
+    previous = next;
+  }
+  throw new Error("canvas never stopped changing");
+}
+
+const moduleIds = (page, tier) =>
+  byId(page, `tier${tier}-module-row`).evaluateAll((rows) =>
+    rows.map((row) => row.getAttribute("data-module-id")),
+  );
+
+const tierLabels = (page) => byId(page, "viewport-tier-labels").locator(":scope > div").allInnerTexts();
+
+const searchInput = (page) => byId(page, "viewport-search-input");
+const results = (page) => byId(page, "viewport-search-results");
+const inputIsFocused = (page) =>
+  searchInput(page).evaluate((element) => element === element.ownerDocument.activeElement);
+const blurActive = (page) => page.evaluate(() => document.activeElement?.blur());
+
+/** Index of the current result row, or -1. */
+const currentRow = (page) =>
+  byId(page, "viewport-search-result").evaluateAll((rows) =>
+    rows.findIndex((row) => row.getAttribute("aria-current") === "true"),
+  );
+
+async function boxOf(locator, name) {
+  const box = await locator.boundingBox();
+  check(box && box.width > 0 && box.height > 0, `${name} has no visible box`);
+  return box;
+}
+
+const intersects = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function checkTierLabelsAndPreset(page) {
+  const labels = await tierLabels(page);
+  for (const tier of [1, 2, 3, 4]) {
+    check(
+      labels.some((label) => label.startsWith(`Tier ${tier} `)),
+      `tier ${tier} label missing: ${labels.join(" | ")}`,
+    );
+  }
+  ok("four default tier labels are present");
+
+  await page.getByRole("tab", { name: "Stack & KGs" }).click();
+  await byId(page, "load-preset-saas-cloud-devsecops-4tier").click();
+  await page.locator('[data-testid="ontology-viewport"][data-node-count="127"]').waitFor();
+  await page.getByRole("button", { name: "Iso", exact: true }).click();
+  ok("SaaS preset loads 127 nodes and is framed with the Iso preset");
+}
+
+async function checkScreenshotControl(page) {
+  await stableShot(page);
+  const first = await viewportCanvas(page).screenshot();
+  const second = await viewportCanvas(page).screenshot();
+  check(first.equals(second), "two canvas screenshots with no action differ");
+  ok("control: unchanged canvas screenshots are identical");
+}
+
+/** Returns screenshot A, the unfiltered and unselected stack. */
+async function checkReorderAndUndo(page) {
+  const before = await moduleIds(page, 4);
+  check(before.length >= 2, "SaaS preset needs two Tier 4 modules");
+  const shotA = await stableShot(page);
+  await byId(page, "tier4-module-row").first().locator('[data-testid^="module-move-down-"]').click();
+  const swapped = [before[1], before[0], ...before.slice(2)];
+  check(sameJson(await moduleIds(page, 4), swapped), "move-down did not swap the first two rows");
+  check(!(await stableShot(page)).equals(shotA), "module reorder did not change the canvas");
+  await byId(page, "toolbar-undo").click();
+  check(sameJson(await moduleIds(page, 4), before), "Undo did not restore the module order");
+  check((await stableShot(page)).equals(shotA), "Undo did not restore the canvas");
+  ok("module reorder changes rows and canvas, and Undo restores both exactly");
+  return shotA;
+}
+
+async function checkTierFilter(page, shotA) {
+  const boxBefore = await boxOf(viewportCanvas(page), "canvas");
+  await byId(page, "viewport-search-tier").selectOption("1");
+  await searchInput(page).focus();
+  await page.keyboard.press("Escape");
+  await results(page).waitFor({ state: "hidden" });
+  const filtered = await stableShot(page);
+  const boxAfter = await boxOf(viewportCanvas(page), "canvas");
+  check(sameJson(boxBefore, boxAfter), `tier filter moved the canvas: ${JSON.stringify([boxBefore, boxAfter])}`);
+  check(!filtered.equals(shotA), "tier filter did not change the canvas");
+  await byId(page, "viewport-search-clear").click();
+  check((await stableShot(page)).equals(shotA), "clearing the filter did not restore the canvas");
+  ok("tier filter dims the scene without resizing it, and clear restores it exactly");
+}
+
+async function checkSearchJump(page) {
+  await searchInput(page).fill("vpc-prod-core");
+  await searchInput(page).press("Enter");
+  const inspector = byId(page, "node-inspector-body");
+  await inspector.filter({ hasText: "vpc-prod-core" }).waitFor();
+  const first = byId(page, "viewport-search-result").first();
+  check(
+    (await first.getAttribute("data-node-id")) === "inst:vpc_prod_core",
+    "first result is not inst:vpc_prod_core",
+  );
+  for (const control of ["viewport-search-next", "viewport-search-prev"]) {
+    await byId(page, control).click();
+    check((await currentRow(page)) >= 0, `${control} left no current result`);
+    await inspector.filter({ hasText: "vpc-prod-core" }).waitFor();
+  }
+  ok("Enter jumps to vpc-prod-core in the inspector; next and previous keep a current match");
+}
+
+async function checkHiddenTierReveal(page) {
+  await byId(page, "viewport-search-clear").click();
+  await byId(page, "toggle-tier-4").click();
+  check((await byId(page, "toggle-tier-4").getAttribute("aria-pressed")) === "false", "tier 4 did not hide");
+  await searchInput(page).fill("vpc-prod-core");
+  await searchInput(page).press("Enter");
+  check(
+    (await byId(page, "toggle-tier-4").getAttribute("aria-pressed")) === "true",
+    "jump did not reveal the hidden tier",
+  );
+  ok("jumping to a node on a hidden tier reveals the tier");
+}
+
+async function checkResultList(page) {
+  await searchInput(page).fill("a");
+  const rows = byId(page, "viewport-search-result");
+  check((await rows.count()) === 50, `expected 50 result rows, got ${await rows.count()}`);
+  const counter = await byId(page, "viewport-search-count").innerText();
+  check(counter.startsWith("Showing 50 of"), `unexpected counter: ${counter}`);
+  ok("a broad query is capped at 50 rows with the true total in the counter");
+
+  await byId(page, "viewport-search-next").click();
+  await byId(page, "viewport-search-next").click();
+  check((await currentRow(page)) === 1, "next did not advance to the second match");
+  await byId(page, "viewport-search-prev").click();
+  await byId(page, "viewport-search-prev").click();
+  const last = await currentRow(page);
+  check(last === 49, `previous did not wrap to the last match (row ${last})`);
+  const list = await boxOf(results(page), "result list");
+  const row = await boxOf(rows.nth(last), "current result row");
+  check(
+    row.y >= list.y - 1 && row.y + row.height <= list.y + list.height + 1,
+    "current row is not scrolled into view",
+  );
+  ok("next and previous cycle matches, wrap, and scroll the current row into view");
+
+  await page.getByRole("banner").click({ position: { x: 5, y: 5 } });
+  await results(page).waitFor({ state: "hidden" });
+  ok("moving focus away closes the result list");
+
+  await searchInput(page).fill("zzz-no-such-entity");
+  await byId(page, "viewport-search-empty").waitFor({ state: "visible" });
+  check((await viewportCanvas(page).count()) === 1, "canvas disappeared on an empty result");
+  ok("a query with no match shows the empty state and keeps the canvas");
+}
+
+async function checkKeyboard(page) {
+  await page.keyboard.press("Escape");
+  await results(page).waitFor({ state: "hidden" });
+  for (const shortcut of ["/", "Control+k"]) {
+    await blurActive(page);
+    check(!(await inputIsFocused(page)), "search input did not blur");
+    await page.keyboard.press(shortcut);
+    check(await inputIsFocused(page), `${shortcut} did not focus the search input`);
+  }
+  await byId(page, "viewport-search-clear").click();
+  await blurActive(page);
+  const before = await tierLabels(page);
+  const shotBefore = await stableShot(page);
+  await page.keyboard.press("f");
+  check(sameJson(await tierLabels(page), [...before].reverse()), "f did not reverse the tier labels");
+  check(!(await stableShot(page)).equals(shotBefore), "crown/roots flip did not change the canvas");
+  ok("Escape, / and Ctrl+K work, and f flips crown/roots");
+}
+
+async function checkSearchBarGeometry(page) {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await searchInput(page).fill("q".repeat(200));
+  const bar = searchInput(page).locator("..");
+  const barBox = await boxOf(bar, "search bar");
+  check(
+    await bar.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    "search bar overflows horizontally",
+  );
+  const labelBox = await boxOf(byId(page, "viewport-tier-labels"), "tier labels");
+  check(!intersects(barBox, labelBox), "search bar overlaps the tier labels");
+  await byId(page, "toggle-move-xz-mode").click();
+  const bannerBox = await boxOf(byId(page, "move-xz-banner"), "move-xz banner");
+  check(!intersects(await boxOf(bar, "search bar"), bannerBox), "search bar overlaps the move-xz banner");
+  await byId(page, "toggle-move-xz-mode").click();
+  await byId(page, "move-xz-banner").waitFor({ state: "detached" });
+  ok("a 200-character query keeps the search bar clear of the overlays at 1280x720");
+  await byId(page, "viewport-search-clear").click();
+}
+
+/** Clicks both move buttons of one row (up then down) and requires them inside the sidebar. */
+async function exerciseRowButtons(page, tier, moduleId) {
+  const sidebar = page.getByRole("complementary", { name: "Tier Analytics and Stack" });
+  const before = await moduleIds(page, tier);
+  for (const direction of ["up", "down"]) {
+    const button = byId(page, `module-move-${direction}-${moduleId}`);
+    await button.scrollIntoViewIfNeeded();
+    const box = await boxOf(button, `tier ${tier} move-${direction}`);
+    const bounds = await boxOf(sidebar, "left sidebar");
+    check(
+      box.x >= bounds.x &&
+        box.x + box.width <= bounds.x + bounds.width &&
+        box.y >= bounds.y &&
+        box.y + box.height <= bounds.y + bounds.height,
+      `tier ${tier} move-${direction} button is outside the left sidebar`,
+    );
+    await button.click();
+  }
+  check(sameJson(await moduleIds(page, tier), before), `tier ${tier} up then down did not round-trip`);
+}
+
+async function checkLongModuleList(page) {
+  const count = await byId(page, "tier4-module-row").count();
+  await page.getByLabel("New knowledge graph label").fill("W".repeat(300));
+  await page.getByRole("button", { name: "+ Create Knowledge Graph" }).click();
+  await waitFor(
+    async () => (await byId(page, "tier4-module-row").count()) === count + 1,
+    "creating a knowledge graph added no Tier 4 row",
+  );
+  const row = byId(page, "tier4-module-row").last();
+  check(
+    await row
+      .locator("span[title]")
+      .evaluate((element) => element.scrollWidth > element.clientWidth),
+    "the 300-character module name is not truncated",
+  );
+  await exerciseRowButtons(page, 4, await row.getAttribute("data-module-id"));
+  const tier3 = await moduleIds(page, 3);
+  check(tier3.length >= 2, "expected at least two Tier 3 modules");
+  await exerciseRowButtons(page, 3, tier3[tier3.length - 1]);
+  ok("long names truncate and the move buttons of long lists stay inside the sidebar and clickable");
+}
+
 async function visualizerJourney(browser, server) {
   const { context, page } = await openPage(browser, problems);
   await page.goto(server.url, { waitUntil: "networkidle" });
   await assertLiveCanvas(page);
   ok("app renders a live webgl2 canvas without an alert banner");
+
+  await checkTierLabelsAndPreset(page);
+  await checkScreenshotControl(page);
+  const shotA = await checkReorderAndUndo(page);
+  await checkTierFilter(page, shotA);
+  await checkSearchJump(page);
+  await checkHiddenTierReveal(page);
+  await checkResultList(page);
+  await checkKeyboard(page);
+  await checkSearchBarGeometry(page);
+  await checkLongModuleList(page);
+
+  await assertLiveCanvas(page);
+  ok("alert banner is still absent after the journey");
+  await context.close();
+}
+
+/* ---------- docs ---------- */
+
+async function openDoc(page, server, doc) {
+  await page.goto(`${server.url}index.html?doc=${doc}`, { waitUntil: "networkidle" });
+  await page.locator("#md-viewer:not([hidden]):not([aria-busy])").waitFor();
+}
+
+async function docsJourney(browser, server) {
+  const { context, page } = await openPage(browser, problems);
+  const subresources = [];
+  page.on("request", (req) => {
+    if (req.resourceType() !== "document") {
+      subresources.push(new URL(req.url()).pathname);
+    }
+  });
+
+  await page.goto(`${server.url}index.html`, { waitUntil: "networkidle" });
+  check((await page.locator("#explorer-grid > *").count()) > 0, "#explorer-grid is empty");
+  const broken = await page.evaluate(async () => {
+    const failed = [];
+    for (const image of document.images) {
+      image.loading = "eager";
+      await image.decode().catch(() => failed.push(image.getAttribute("src")));
+    }
+    return failed;
+  });
+  check(broken.length === 0, `images failed to decode: ${broken.join(", ")}`);
+  await page.waitForLoadState("networkidle");
+  ok("docs index fills the explorer grid and every image decodes");
+
+  await openDoc(page, server, "usermanual/01-getting-started.md");
+  await page.locator("#md-body h1").first().waitFor();
+  check((await page.locator("#md-toc a").count()) > 0, "#md-toc has no links");
+  ok("md-viewer renders a manual chapter with a table of contents");
+
+  await openDoc(page, server, "architecture.md");
+  const diagrams = page.locator("pre.mermaid");
+  const total = await diagrams.count();
+  check(total > 0, "architecture.md has no Mermaid diagram");
+  for (let index = 0; index < total; index += 1) {
+    const diagram = diagrams.nth(index);
+    check((await diagram.locator("svg").count()) > 0, `Mermaid diagram ${index} has no svg`);
+    check(
+      (await diagram.locator('svg[aria-roledescription="error"]').count()) === 0,
+      `Mermaid diagram ${index} is an error diagram`,
+    );
+  }
+  ok(`all ${total} Mermaid diagrams render as svg without errors`);
+
+  subresources.length = 0;
+  await page.goto(`${server.url}index.html?doc=../../etc/passwd.md`, { waitUntil: "networkidle" });
+  await page.locator("#md-viewer").waitFor({ state: "attached" });
+  check(
+    await page.locator("#md-viewer").evaluate((element) => element.hidden),
+    "traversal ?doc= opened the viewer",
+  );
+  check(
+    !subresources.some((pathname) => pathname.includes("passwd")),
+    "traversal ?doc= requested a passwd path",
+  );
+  ok("a traversal ?doc= value is rejected without a request");
   await context.close();
 }
 
@@ -336,6 +664,12 @@ async function main() {
     await collectorSelfCheck(browser);
 
     await visualizerJourney(browser, distServer);
+    const docsServer = await startStaticServer({
+      rootDir: path.join(repoRoot, "docs"),
+      basePath: "/ontology-graph-visualizer/",
+    });
+    servers.push(docsServer);
+    await docsJourney(browser, docsServer);
 
     check(problems.length === 0, `${problems.length} browser error(s) recorded`);
     ok("no console errors, page errors, failed or 4xx requests");
