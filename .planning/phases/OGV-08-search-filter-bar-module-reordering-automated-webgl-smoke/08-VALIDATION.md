@@ -1,9 +1,9 @@
 ---
 phase: "8"
 slug: "search-filter-bar-module-reordering-automated-webgl-smoke"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-15"
 ---
 
@@ -38,15 +38,18 @@ created: "2026-12-15"
 
 | Task ID | Plan | Wave | Requirement | Test Type | Automated Command (core; see the plan's `<automated>` for extra guards) | Status |
 |---|---|---|---|---|---|---|
-| 08-01-01 | 01 | 1 | UX-01 | system | `bash scripts/verify.sh --only lint system:visualizer-e2e` | ⬜ pending |
-| 08-01-02 | 01 | 1 | UX-01 | unit+integration | `bash scripts/verify.sh --only lint unit:search-filter system:visualizer-e2e integration:inspector-ui` | ⬜ pending |
-| 08-01-03 | 01 | 1 | UX-01 | full | `bash scripts/verify.sh && pnpm run build` | ⬜ pending |
-| 08-02-01 | 02 | 2 | DATA-02 | full | `bash scripts/verify.sh` | ⬜ pending |
-| 08-02-02 | 02 | 2 | DATA-02 | unit+integration | `bash scripts/verify.sh --only lint unit:stack-composer integration:inspector-ui system:visualizer-e2e` | ⬜ pending |
-| 08-02-03 | 02 | 2 | DATA-02 | full | `bash scripts/verify.sh && pnpm run build` | ⬜ pending |
-| 08-03-01 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ⬜ pending |
-| 08-03-02 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ⬜ pending |
-| 08-03-03 | 03 | 3 | TEST-01 | full+browser | `bash scripts/verify.sh --browser` | ⬜ pending |
+| 08-01-01 | 01 | 1 | UX-01 | system | `bash scripts/verify.sh --only lint system:visualizer-e2e` | ✅ green |
+| 08-01-02 | 01 | 1 | UX-01 | unit+integration | `bash scripts/verify.sh --only lint unit:search-filter system:visualizer-e2e integration:inspector-ui` | ✅ green |
+| 08-01-03 | 01 | 1 | UX-01 | full | `bash scripts/verify.sh && pnpm run build` | ✅ green |
+| 08-02-01 | 02 | 2 | DATA-02 | full | `bash scripts/verify.sh` | ✅ green |
+| 08-02-02 | 02 | 2 | DATA-02 | unit+integration | `bash scripts/verify.sh --only lint unit:stack-composer integration:inspector-ui system:visualizer-e2e` | ✅ green |
+| 08-02-03 | 02 | 2 | DATA-02 | full | `bash scripts/verify.sh && pnpm run build` | ✅ green |
+| 08-03-01 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ✅ green |
+| 08-03-02 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ✅ green |
+| 08-03-03 | 03 | 3 | TEST-01 | full+browser | `bash scripts/verify.sh --browser` | ✅ green |
+
+| gap | - | - | UX-01 (row click, Jump, Enter, arrows call the jump with the right target) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
+| gap | - | - | DATA-02 (move buttons reorder their own tier; Undo/Redo) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
 
 Threat mitigations are listed in each plan's `<threat_model>`.
 
@@ -56,8 +59,8 @@ Threat mitigations are listed in each plan's `<threat_model>`.
 
 ## Wave 0 Requirements
 
-- [ ] `tests/unit/search-filter.test.ts` — covers `UX-01` pure search/filter logic (label/ID/tier/predicate matching, special-char safety, jump target ordering)
-- [ ] `scripts/smoke-webgl-pages.mjs` — covers `TEST-01` repeatable headless Chromium WebGL + Pages smoke runner
+- [x] `tests/unit/search-filter.test.ts` — covers `UX-01` pure search/filter logic (label/ID/tier/predicate matching, special-char safety, jump target ordering)
+- [x] `scripts/smoke-webgl-pages.mjs` — covers `TEST-01` repeatable headless Chromium WebGL + Pages smoke runner
 
 *(Existing files `tests/unit/plate-layout.test.ts`, `tests/unit/stack-composer.test.ts`, `tests/integration/inspector-ui.test.tsx`, `tests/system/visualizer-e2e.test.ts`, and `tests/torture/webgl-lifecycle.test.ts` exist and will be extended in their respective plans.)*
 
@@ -65,17 +68,23 @@ Threat mitigations are listed in each plan's `<threat_model>`.
 
 ## Manual-Only Verifications
 
-*All phase behaviors have automated verification.*
+| Behavior | Requirement | Why manual | Instructions |
+|----------|-------------|------------|--------------|
+| A jump from the UI moves the camera | UX-01 | The shell's `focusNode` call needs a mounted renderer; the Node suite has no DOM and the smoke asserts selection only (08-REVIEW WR-04). `renderer.focusNode` itself is covered by `system:visualizer-e2e`. | Run `pnpm run dev`, select a camera preset, search a node, press Enter, confirm the view recentres on it (press Escape to close the list, WR-01). |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-16 (`verify.sh` 25/25; `verify.sh --browser` passed)
+
+## Known Defects (from 08-REVIEW.md, no tests added)
+
+CR-01 (non-string field in a loaded bundle crashes search), WR-01 to WR-05, IN-01 to IN-06 remain open. Passing status does not cover them.
