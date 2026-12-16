@@ -142,6 +142,79 @@ export function StackManagerPanel({
     cursor: "pointer",
   };
 
+  const renderModuleRows = (
+    tier: 2 | 3 | 4,
+    modules: readonly OntologyLayerModule[],
+  ) => {
+    if (modules.length === 0) {
+      return (
+        <div style={{ fontSize: "11px", color: theme.text.secondary }}>
+          No Tier {tier} modules loaded.
+        </div>
+      );
+    }
+    return modules.map((mod, index) => {
+      const name = mod.name || mod.id;
+      const moveButton = (direction: "up" | "down") => {
+        const atBoundary =
+          direction === "up" ? index === 0 : index === modules.length - 1;
+        const label = `Move ${name} ${direction} in Tier ${tier}`;
+        const boundaryTitle =
+          direction === "up" ? "Already first in tier" : "Already last in tier";
+        return (
+          <button
+            type="button"
+            data-testid={`module-move-${direction}-${mod.id}`}
+            aria-label={label}
+            title={atBoundary ? boundaryTitle : label}
+            disabled={atBoundary}
+            style={{
+              ...buttonStyle,
+              fontSize: "12px",
+              opacity: atBoundary ? 0.45 : 1,
+              cursor: atBoundary ? "not-allowed" : "pointer",
+            }}
+            onClick={() => onReorderTierModule(tier, mod.id, direction)}
+          >
+            {direction === "up" ? "↑" : "↓"}
+          </button>
+        );
+      };
+      return (
+        <div
+          key={mod.id}
+          data-testid={`tier${tier}-module-row`}
+          data-module-id={mod.id}
+          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4px" }}
+        >
+          <span
+            title={name}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {`${name} (${mod.nodes.length})`}
+          </span>
+          <span style={{ display: "flex", flexShrink: 0, gap: "4px" }}>
+            {moveButton("up")}
+            {moveButton("down")}
+            <button
+              type="button"
+              style={buttonStyle}
+              onClick={() => onRemoveTierModule(tier, mod.id)}
+            >
+              Remove
+            </button>
+          </span>
+        </div>
+      );
+    });
+  };
+
   const handleModuleUpload = async (
     tier: OntologyTier,
     mode: "append" | "replace",
@@ -435,23 +508,7 @@ export function StackManagerPanel({
               Tier 2 — Middle-Tier Ontologies ({stack.tier2Middle.length})
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "6px" }}>
-              {stack.tier2Middle.map((mod) => (
-                <div
-                  key={mod.id}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4px" }}
-                >
-                  <span>
-                    {mod.name} ({mod.nodes.length})
-                  </span>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    onClick={() => onRemoveTierModule(2, mod.id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
+              {renderModuleRows(2, stack.tier2Middle)}
             </div>
             <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" }}>
               <button
@@ -492,23 +549,7 @@ export function StackManagerPanel({
               Tier 3 — Domain Ontologies ({stack.tier3Domains.length})
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "6px" }}>
-              {stack.tier3Domains.map((mod) => (
-                <div
-                  key={mod.id}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4px" }}
-                >
-                  <span>
-                    {mod.name} ({mod.nodes.length})
-                  </span>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    onClick={() => onRemoveTierModule(3, mod.id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
+              {renderModuleRows(3, stack.tier3Domains)}
             </div>
             <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" }}>
               <button
@@ -549,43 +590,7 @@ export function StackManagerPanel({
               Tier 4 — Knowledge Graphs ({stack.tier4Graphs.length})
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "6px" }}>
-              {stack.tier4Graphs.map((mod) => (
-                <div
-                  key={mod.id}
-                  data-testid="tier4-module-row"
-                  data-module-id={mod.id}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4px" }}
-                >
-                  <span>
-                    {mod.name} ({mod.nodes.length})
-                  </span>
-                  <button
-                    type="button"
-                    data-testid={`module-move-up-${mod.id}`}
-                    aria-label={`Move ${mod.name || mod.id} up in Tier 4`}
-                    style={buttonStyle}
-                    onClick={() => onReorderTierModule(4, mod.id, "up")}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`module-move-down-${mod.id}`}
-                    aria-label={`Move ${mod.name || mod.id} down in Tier 4`}
-                    style={buttonStyle}
-                    onClick={() => onReorderTierModule(4, mod.id, "down")}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    onClick={() => onRemoveTierModule(4, mod.id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
+              {renderModuleRows(4, stack.tier4Graphs)}
             </div>
 
             <label style={{ ...buttonStyle, display: "inline-block", marginBottom: "8px" }}>
