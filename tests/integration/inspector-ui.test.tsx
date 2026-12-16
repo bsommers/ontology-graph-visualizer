@@ -496,4 +496,54 @@ describe("TC-12: Visualizer store, keyboard bindings, lumagrid transforms & insp
     state = visualizerReducer(state, { type: "RESET_DEFAULT_STACK" });
     expect(state.stack.tier1Foundation.id).toBe("bfo-core");
   });
+
+  it("sets, keeps and resets the three search filter fields (UX-01)", () => {
+    const doc = buildHospitalitySampleDocument();
+    const defaults = createInitialVisualizerState(doc);
+    const filled = [
+      { type: "SET_SEARCH_QUERY", query: "room" },
+      { type: "SET_SEARCH_TIER_FILTER", tier: 4 },
+      { type: "SET_SEARCH_PREDICATE_FILTER", predicate: "rdf:type" },
+    ].reduce((s, a) => visualizerReducer(s, a as VisualizerAction), defaults);
+    const fields = (s: typeof defaults) => [
+      s.searchQuery,
+      s.searchTierFilter,
+      s.searchPredicateFilter,
+    ];
+    expect(fields(defaults)).toEqual(["", "all", "all"]);
+    expect(fields(filled)).toEqual(["room", 4, "rdf:type"]);
+
+    const edited = visualizerReducer(filled, {
+      type: "CREATE_KG",
+      input: { label: "Search KG" },
+    });
+    expect(edited.stack).not.toBe(filled.stack);
+    expect(fields(edited)).toEqual(fields(filled));
+    const undone = visualizerReducer(edited, { type: "UNDO" });
+    expect(fields(undone)).toEqual(fields(filled));
+    expect(fields(visualizerReducer(undone, { type: "REDO" }))).toEqual(fields(filled));
+
+    const resets: readonly VisualizerAction[] = [
+      { type: "CLEAR_SEARCH_FILTERS" },
+      { type: "SET_DOCUMENT", document: doc },
+      { type: "LOAD_STACK", stack: defaults.stack },
+      { type: "RESET_DEFAULT_STACK" },
+      { type: "RESET_VIEW" },
+    ];
+    for (const action of resets) {
+      expect(fields(visualizerReducer(filled, action))).toEqual(["", "all", "all"]);
+    }
+  });
+
+  it("renders the tier and predicate selects in the viewport header (UX-01)", () => {
+    const html = renderToStaticMarkup(
+      <VisualizerShell initialDocument={buildHospitalitySampleDocument()} />,
+    );
+    expect(html).toContain('data-testid="viewport-search-tier"');
+    expect(html).toContain('data-testid="viewport-search-predicate"');
+    expect(html).toContain('aria-label="Filter by tier"');
+    expect(html).toContain('aria-label="Filter by predicate"');
+    expect(html).toContain("All Tiers");
+    expect(html).toContain("All Predicates");
+  });
 });

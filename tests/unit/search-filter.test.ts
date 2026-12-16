@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SEARCH_FILTER,
+  extractDistinctPredicates,
+  filterSceneEntities,
+  isSearchFilterActive,
+  type SceneSearchFilter,
+} from "../../src/model/searchFilter";
+import type { OntologySceneDocument } from "../../src/model/ontologyGraph";
+
+const DOC: OntologySceneDocument = {
+  schemaVersion: "1.0.0",
+  id: "search-fixture",
+  title: "Search fixture",
+  graphs: [
+    { id: "upper", label: "Upper", tier: 1 },
+    { id: "domain-g", label: "Domain", tier: 3 },
+    { id: "ops-kg", label: "Ops", tier: 4 },
+  ],
+  nodes: [
+    {
+      id: "bfo:Entity",
+      label: "Entity",
+      tier: 1,
+      graphId: "upper",
+      kind: "class",
+      uri: "http://example.org/upper/entity",
+    },
+    { id: "hosp:Room", label: "Room", tier: 3, graphId: "domain-g", kind: "class" },
+    { id: "Room_1", label: "", tier: 4, graphId: "ops-kg", kind: "instance" },
+    { id: "Sensor_1", label: "Sensor [A] (beta) *", tier: 4, graphId: "ops-kg", kind: "event" },
+  ],
+  edges: [
+    {
+      id: "e-sub",
+      source: "hosp:Room",
+      target: "bfo:Entity",
+      predicate: "rdfs:subClassOf",
+      label: "subclass of",
+    },
+    { id: "e-type", source: "Room_1", target: "hosp:Room", predicate: "rdf:type" },
+    { id: "e-mon", source: "Sensor_1", target: "Room_1", predicate: "hosp:monitors" },
+    { id: "e-dangling", source: "Sensor_1", target: "Missing", predicate: "hosp:monitors" },
+  ],
+};
+
+function search(overrides: Partial<SceneSearchFilter>) {
+  return filterSceneEntities(DOC, { ...DEFAULT_SEARCH_FILTER, ...overrides });
+}
+
+const EMPTY_RESULT = {
+  matchedNodeIds: [],
+  matchedEdgeIds: [],
+  highlightNodeIds: [],
+  highlightEdgeIds: [],
+  jumpTargets: [],
+};
+
+describe("UX-01 scene search and filter", () => {
+  it("returns five empty arrays for an inactive filter", () => {
+    expect(isSearchFilterActive(DEFAULT_SEARCH_FILTER)).toBe(false);
+    expect(search({})).toEqual(EMPTY_RESULT);
+    expect(search({ query: "   " })).toEqual(EMPTY_RESULT);
+  });
+
+  it("matches label, id, uri, graphId and kind case-insensitively", () => {
+    expect(search({ query: "SENSOR" }).matchedNodeIds).toEqual(["Sensor_1"]);
+    expect(search({ query: "BFO:ent" }).matchedNodeIds).toEqual(["bfo:Entity"]);
+    expect(search({ query: "example.org/UPPER" }).matchedNodeIds).toEqual(["bfo:Entity"]);
+    expect(search({ query: "OPS-KG" }).matchedNodeIds).toEqual(["Room_1", "Sensor_1"]);
+    expect(search({ query: "Event" }).matchedNodeIds).toEqual(["Sensor_1"]);
+  });
+
+  it("matches regular-expression metacharacters literally without throwing", () => {
+    for (const query of ["[", "(", "*"]) {
+      expect(search({ query }).matchedNodeIds).toEqual(["Sensor_1"]);
+      expect(search({ query }).matchedEdgeIds).toEqual([]);
+    }
+    expect(search({ query: "." }).matchedNodeIds).toEqual(["bfo:Entity"]);
+  });
+
+  it("filters by tier alone, lighting only edges inside that tier", () => {
+    const result = search({ tier: 4 });
+    expect(result.matchedNodeIds.join(",")).toBe("Room_1,Sensor_1");
+    expect(result.matchedEdgeIds).toEqual([]);
+    expect(result.highlightNodeIds).toEqual(["Room_1", "Sensor_1"]);
+    expect(result.highlightEdgeIds).toEqual(["e-mon"]);
+    expect(result.jumpTargets.map((t) => t.kind)).toEqual(["node", "node"]);
+  });
+
+  it("filters by predicate alone, listing edges and lighting their endpoints", () => {
+    const result = search({ predicate: "hosp:monitors" });
+    expect(result.matchedNodeIds).toEqual([]);
+    expect(result.matchedEdgeIds).toEqual(["e-mon"]);
+    expect(result.highlightNodeIds).toEqual(["Sensor_1", "Room_1"]);
+    expect(result.highlightEdgeIds).toEqual(["e-mon"]);
+  });
+
+  it("combines query, tier and predicate with AND", () => {
+    const predicate = "rdfs:subClassOf";
+    expect(search({ query: "room", tier: 1, predicate }).matchedEdgeIds).toEqual(["e-sub"]);
+    expect(search({ query: "room", tier: 1, predicate }).matchedNodeIds).toEqual([]);
+    expect(search({ query: "room", tier: 4, predicate }).matchedEdgeIds).toEqual([]);
+    expect(search({ query: "sensor", tier: 1, predicate }).matchedEdgeIds).toEqual([]);
+
+    const tierAndQuery = search({ query: "room", tier: 4 });
+    expect(tierAndQuery.matchedNodeIds).toEqual(["Room_1"]);
+    expect(tierAndQuery.matchedEdgeIds).toEqual(["e-type", "e-mon"]);
+  });
+
+  it("orders jump targets nodes first and aims edge targets at the source", () => {
+    const result = search({ query: "room" });
+    expect(result.jumpTargets.map((t) => t.id)).toEqual([
+      "hosp:Room",
+      "Room_1",
+      "e-sub",
+      "e-type",
+      "e-mon",
+    ]);
+    expect(result.highlightNodeIds).toEqual(["hosp:Room", "Room_1", "bfo:Entity", "Sensor_1"]);
+    expect(result.jumpTargets[3]).toEqual({
+      kind: "edge",
+      id: "e-type",
+      nodeId: "Room_1",
+      tier: 4,
+      revealTiers: [4, 3],
+      label: "rdf:type",
+    });
+    expect(result.jumpTargets[4]?.revealTiers).toEqual([4]);
+  });
+
+  it("never yields a blank label", () => {
+    const labels = new Map(search({ query: "room" }).jumpTargets.map((t) => [t.id, t.label]));
+    expect(labels.get("Room_1")).toBe("Room_1");
+    expect(labels.get("e-type")).toBe("rdf:type");
+    expect(labels.get("e-sub")).toBe("subclass of");
+  });
+
+  it("handles an empty document and does not mutate its input", () => {
+    const empty: OntologySceneDocument = { ...DOC, graphs: [], nodes: [], edges: [] };
+    expect(filterSceneEntities(empty, { query: "room", tier: 4, predicate: "all" })).toEqual(
+      EMPTY_RESULT,
+    );
+    expect(extractDistinctPredicates(empty)).toEqual([]);
+
+    const before = JSON.stringify(DOC);
+    search({ query: "room", tier: 4 });
+    extractDistinctPredicates(DOC);
+    expect(JSON.stringify(DOC)).toBe(before);
+  });
+
+  it("lists distinct predicates in code-unit order", () => {
+    expect(extractDistinctPredicates(DOC)).toEqual([
+      "hosp:monitors",
+      "rdf:type",
+      "rdfs:subClassOf",
+    ]);
+    const mixedCase = {
+      ...DOC,
+      edges: DOC.edges.slice(0, 2).map((edge, i) => ({ ...edge, predicate: i ? "Zeta" : "alpha" })),
+    };
+    expect(extractDistinctPredicates(mixedCase)).toEqual(["Zeta", "alpha"]);
+  });
+});
