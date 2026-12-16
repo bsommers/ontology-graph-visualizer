@@ -45,6 +45,7 @@ import { StackManagerPanel } from "./StackManagerPanel";
 import { TierAnalyticsPanel } from "./TierAnalyticsPanel";
 import {
   handleVisualizerKeyDown,
+  isSearchFocusShortcut,
   useVisualizerStore,
 } from "./useVisualizerStore";
 
@@ -274,6 +275,8 @@ export function VisualizerShell({
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<RendererAdapter | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [rendererReady, setRendererReady] = useState(false);
   const orientationRef = useRef(state.orientation);
   const [tiltDeg, setTiltDeg] = useState(0);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -425,6 +428,7 @@ export function VisualizerShell({
       }
 
       setWebglUnavailable(false);
+      setRendererReady(true);
       renderer.setDocument(ctx.document, ctx.activeLayout);
       renderer.setOrientation(ctx.orientation, ctx.reducedMotion);
       renderer.setSelection({
@@ -593,6 +597,11 @@ export function VisualizerShell({
       ) {
         return;
       }
+      if (isSearchFocusShortcut(event)) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
       const camera = rendererRef.current?.getCameraController() ?? null;
       const handled = handleVisualizerKeyDown(
         {
@@ -688,6 +697,11 @@ export function VisualizerShell({
   };
 
   const handleSearchJump = (target: SearchJumpTarget) => {
+    for (const tier of target.revealTiers) {
+      if (!state.visibleTiers[tier]) {
+        toggleTier(tier);
+      }
+    }
     selectNode(target.nodeId);
     rendererRef.current?.focusNode(target.nodeId);
   };
@@ -1407,6 +1421,15 @@ export function VisualizerShell({
               filter={searchFilter}
               result={searchResult}
               predicates={searchPredicates}
+              inputRef={searchInputRef}
+              onClear={() => dispatch({ type: "CLEAR_SEARCH_FILTERS" })}
+              onEscapeWhenClosed={() => {
+                if (state.editorMode === "pick-link-target") {
+                  cancelLinkPick();
+                } else if (state.editorMode === "move-xz") {
+                  setEditorMode("select");
+                }
+              }}
               onQueryChange={(query) => dispatch({ type: "SET_SEARCH_QUERY", query })}
               onTierChange={(tier) => dispatch({ type: "SET_SEARCH_TIER_FILTER", tier })}
               onPredicateChange={(predicate) =>
@@ -1547,6 +1570,26 @@ export function VisualizerShell({
                 </div>
               )}
 
+              {createRenderer && !rendererReady && !webglUnavailable && (
+                <div
+                  data-testid="viewport-loading"
+                  role="status"
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    pointerEvents: "none",
+                    fontSize: "14px",
+                    color: activeTheme.text.primary,
+                  }}
+                >
+                  Loading 3D renderer...
+                </div>
+              )}
+
               <div
                 ref={viewportRef}
                 data-testid="ontology-viewport"
@@ -1559,7 +1602,7 @@ export function VisualizerShell({
 
           <aside
             aria-label="Node Inspector"
-            style={{ minHeight: 0, overflowY: "auto" }}
+            style={{ minHeight: 0, overflowY: "auto", overflowWrap: "anywhere" }}
           >
             <NodeInspectorPanel
               document={state.document}

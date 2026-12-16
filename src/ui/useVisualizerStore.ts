@@ -914,6 +914,15 @@ export function visualizerReducer(
   }
 }
 
+/** "/" without modifiers, or Ctrl+K / Cmd+K. */
+export function isSearchFocusShortcut(event: VisualizerKeyEvent): boolean {
+  const { key, shiftKey, altKey, ctrlKey, metaKey } = event;
+  if (shiftKey || altKey) {
+    return false;
+  }
+  return ctrlKey || metaKey ? key.toLowerCase() === "k" : key === "/";
+}
+
 /** Maps Section 5.6 keyboard bindings to store actions and camera controller operations. */
 export function handleVisualizerKeyDown(
   keyEventLike: VisualizerKeyEvent,

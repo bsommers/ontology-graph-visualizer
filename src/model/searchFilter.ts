@@ -71,6 +71,25 @@ function toEdgeTarget(
   };
 }
 
+export const MAX_VISIBLE_SEARCH_MATCHES = 50;
+
+/** Moves the active match by one, wrapping at both ends; -1 when there is none. */
+export function stepMatchIndex(current: number, total: number, delta: 1 | -1): number {
+  if (total === 0) {
+    return -1;
+  }
+  if (current < 0) {
+    return delta === 1 ? 0 : total - 1;
+  }
+  return (current + delta + total) % total;
+}
+
+/** First row of the visible window, chosen so the active match stays inside it. */
+export function getMatchWindowStart(activeIndex: number, total: number): number {
+  const lastStart = Math.max(0, total - MAX_VISIBLE_SEARCH_MATCHES);
+  return Math.min(lastStart, Math.max(0, activeIndex - (MAX_VISIBLE_SEARCH_MATCHES - 1)));
+}
+
 /** Sorted unique edge predicates (code-unit order). */
 export function extractDistinctPredicates(doc: OntologySceneDocument): readonly string[] {
   return Array.from(new Set(doc.edges.map((edge) => edge.predicate))).sort();

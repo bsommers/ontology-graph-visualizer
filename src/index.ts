@@ -29,6 +29,9 @@ export type {
 
 export {
   DEFAULT_SEARCH_FILTER,
+  MAX_VISIBLE_SEARCH_MATCHES,
+  getMatchWindowStart,
+  stepMatchIndex,
   extractDistinctPredicates,
   filterSceneEntities,
   isSearchFilterActive,
