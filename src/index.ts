@@ -29,6 +29,7 @@ export type {
 
 export {
   DEFAULT_SEARCH_FILTER,
+  extractDistinctPredicates,
   filterSceneEntities,
   isSearchFilterActive,
 } from "./model/searchFilter";

@@ -26,6 +26,7 @@ import {
   type OntologySceneDocument,
 } from "../model/ontologyGraph";
 import {
+  extractDistinctPredicates,
   filterSceneEntities,
   isSearchFilterActive,
   type SceneSearchFilter,
@@ -332,9 +333,21 @@ export function VisualizerShell({
   );
   const layoutBounds = activeLayout.bounds;
 
+  const searchPredicates = useMemo(
+    () => extractDistinctPredicates(state.document),
+    [state.document],
+  );
+  // A stored predicate that left the document counts as "all".
+  const searchPredicate = searchPredicates.includes(state.searchPredicateFilter)
+    ? state.searchPredicateFilter
+    : "all";
   const searchFilter = useMemo<SceneSearchFilter>(
-    () => ({ query: state.searchQuery, tier: "all", predicate: "all" }),
-    [state.searchQuery],
+    () => ({
+      query: state.searchQuery,
+      tier: state.searchTierFilter,
+      predicate: searchPredicate,
+    }),
+    [state.searchQuery, state.searchTierFilter, searchPredicate],
   );
   const searchResult = useMemo(
     () => filterSceneEntities(state.document, searchFilter),
@@ -1393,7 +1406,12 @@ export function VisualizerShell({
             <SearchFilterBar
               filter={searchFilter}
               result={searchResult}
+              predicates={searchPredicates}
               onQueryChange={(query) => dispatch({ type: "SET_SEARCH_QUERY", query })}
+              onTierChange={(tier) => dispatch({ type: "SET_SEARCH_TIER_FILTER", tier })}
+              onPredicateChange={(predicate) =>
+                dispatch({ type: "SET_SEARCH_PREDICATE_FILTER", predicate })
+              }
               onJump={handleSearchJump}
             />
             <div style={{ position: "relative", flex: 1, minHeight: 0 }}>

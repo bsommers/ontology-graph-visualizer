@@ -87,6 +87,8 @@ export interface VisualizerState {
   readonly errorMessage: string | null;
   readonly contextLost: boolean;
   readonly searchQuery: string;
+  readonly searchTierFilter: OntologyTier | "all";
+  readonly searchPredicateFilter: string;
 }
 
 export type VisualizerAction =
@@ -187,6 +189,9 @@ export type VisualizerAction =
   | { readonly type: "SET_CONTEXT_LOST"; readonly contextLost: boolean }
   | { readonly type: "SET_CAMERA_PRESET"; readonly preset: CameraPreset }
   | { readonly type: "SET_SEARCH_QUERY"; readonly query: string }
+  | { readonly type: "SET_SEARCH_TIER_FILTER"; readonly tier: OntologyTier | "all" }
+  | { readonly type: "SET_SEARCH_PREDICATE_FILTER"; readonly predicate: string }
+  | { readonly type: "CLEAR_SEARCH_FILTERS" }
   | { readonly type: "RESET_VIEW" };
 
 export interface VisualizerKeyEvent {
@@ -208,6 +213,15 @@ const DEFAULT_VISIBLE_TIERS: Readonly<Record<OntologyTier, boolean>> = {
   2: true,
   3: true,
   4: true,
+};
+
+const CLEARED_SEARCH: Pick<
+  VisualizerState,
+  "searchQuery" | "searchTierFilter" | "searchPredicateFilter"
+> = {
+  searchQuery: "",
+  searchTierFilter: "all",
+  searchPredicateFilter: "all",
 };
 
 const ROTATE_STEP_RAD = 0.12;
@@ -335,7 +349,7 @@ export function createInitialVisualizerState(
     reducedMotion,
     errorMessage: null,
     contextLost: false,
-    searchQuery: "",
+    ...CLEARED_SEARCH,
   };
 }
 
@@ -523,13 +537,17 @@ export function visualizerReducer(
         hoveredNodeId: null,
         visibleGraphIds: "all",
         errorMessage: null,
+        ...CLEARED_SEARCH,
       };
     }
     case "LOAD_STACK":
-      return applyStackUpdate(state, action.stack, {
-        clearSelection: true,
-        label: `Load stack "${action.stack.title}"`,
-      });
+      return {
+        ...applyStackUpdate(state, action.stack, {
+          clearSelection: true,
+          label: `Load stack "${action.stack.title}"`,
+        }),
+        ...CLEARED_SEARCH,
+      };
     case "SWAP_FOUNDATION": {
       let nextStack = swapFoundationModule(state.stack, action.module);
       if (action.bridgeLinks && action.bridgeLinks.length > 0) {
@@ -841,10 +859,13 @@ export function visualizerReducer(
         editorDraft: null,
       };
     case "RESET_DEFAULT_STACK":
-      return applyStackUpdate(state, buildDefaultOntologyStack(), {
-        clearSelection: true,
-        label: "Reset default stack",
-      });
+      return {
+        ...applyStackUpdate(state, buildDefaultOntologyStack(), {
+          clearSelection: true,
+          label: "Reset default stack",
+        }),
+        ...CLEARED_SEARCH,
+      };
     case "SET_ERROR":
       return {
         ...state,
@@ -865,6 +886,21 @@ export function visualizerReducer(
         ...state,
         searchQuery: action.query,
       };
+    case "SET_SEARCH_TIER_FILTER":
+      return {
+        ...state,
+        searchTierFilter: action.tier,
+      };
+    case "SET_SEARCH_PREDICATE_FILTER":
+      return {
+        ...state,
+        searchPredicateFilter: action.predicate,
+      };
+    case "CLEAR_SEARCH_FILTERS":
+      return {
+        ...state,
+        ...CLEARED_SEARCH,
+      };
     case "RESET_VIEW":
       return {
         ...state,
@@ -873,6 +909,7 @@ export function visualizerReducer(
         visibleTiers: { ...DEFAULT_VISIBLE_TIERS },
         visibleGraphIds: "all",
         cameraPreset: "isometric",
+        ...CLEARED_SEARCH,
       };
   }
 }
