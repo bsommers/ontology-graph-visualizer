@@ -1229,6 +1229,12 @@ export class OntologySceneRenderer implements RendererAdapter {
       visibleGraphIds:
         selection.visibleGraphIds === "all" ? "all" : [...selection.visibleGraphIds],
       orientation: this.targetOrientation,
+      highlightedNodeIds: selection.highlightedNodeIds
+        ? [...selection.highlightedNodeIds]
+        : null,
+      highlightedEdgeIds: selection.highlightedEdgeIds
+        ? [...selection.highlightedEdgeIds]
+        : null,
     };
     this.visibleGraphIdSet =
       selection.visibleGraphIds === "all" ? null : new Set(selection.visibleGraphIds);
@@ -2578,7 +2584,19 @@ export class OntologySceneRenderer implements RendererAdapter {
     const highlightedEdges = new Set<string>();
     let hasActiveSelection = false;
 
-    if (this.currentDoc && this.selection.selectedNodeId) {
+    const searchNodeIds = this.selection.highlightedNodeIds ?? null;
+    const searchEdgeIds = this.selection.highlightedEdgeIds ?? null;
+
+    if (searchNodeIds !== null || searchEdgeIds !== null) {
+      // Search replaces the selection neighbourhood so every non-match dims.
+      hasActiveSelection = true;
+      for (const id of searchNodeIds ?? []) {
+        highlightedNodes.add(id);
+      }
+      for (const id of searchEdgeIds ?? []) {
+        highlightedEdges.add(id);
+      }
+    } else if (this.currentDoc && this.selection.selectedNodeId) {
       const detail = getNodeDetail(this.currentDoc, this.selection.selectedNodeId);
       if (detail) {
         hasActiveSelection = true;

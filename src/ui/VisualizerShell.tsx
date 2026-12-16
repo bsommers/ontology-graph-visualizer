@@ -25,6 +25,12 @@ import {
   ONTOLOGY_TIERS,
   type OntologySceneDocument,
 } from "../model/ontologyGraph";
+import {
+  filterSceneEntities,
+  isSearchFilterActive,
+  type SceneSearchFilter,
+  type SearchJumpTarget,
+} from "../model/searchFilter";
 import type { CameraPreset } from "../scene/cameraContract";
 import type {
   BackdropMode,
@@ -33,6 +39,7 @@ import type {
 } from "../scene/rendererAdapter";
 import { EditorPanel } from "./EditorPanel";
 import { NodeInspectorPanel } from "./NodeInspectorPanel";
+import { SearchFilterBar } from "./SearchFilterBar";
 import { StackManagerPanel } from "./StackManagerPanel";
 import { TierAnalyticsPanel } from "./TierAnalyticsPanel";
 import {
@@ -324,6 +331,19 @@ export function VisualizerShell({
     ],
   );
   const layoutBounds = activeLayout.bounds;
+
+  const searchFilter = useMemo<SceneSearchFilter>(
+    () => ({ query: state.searchQuery, tier: "all", predicate: "all" }),
+    [state.searchQuery],
+  );
+  const searchResult = useMemo(
+    () => filterSceneEntities(state.document, searchFilter),
+    [state.document, searchFilter],
+  );
+  const searchActive = isSearchFilterActive(searchFilter);
+  const highlightedNodeIds = searchActive ? searchResult.highlightNodeIds : null;
+  const highlightedEdgeIds = searchActive ? searchResult.highlightEdgeIds : null;
+
   const latestMountContextRef = useRef({
     document: state.document,
     activeLayout,
@@ -335,6 +355,8 @@ export function VisualizerShell({
     visibleGraphIds: state.visibleGraphIds,
     editorMode: state.editorMode,
     rendererTheme,
+    highlightedNodeIds,
+    highlightedEdgeIds,
   });
 
   useEffect(() => {
@@ -398,6 +420,8 @@ export function VisualizerShell({
         visibleTiers: ctx.visibleTiers,
         visibleGraphIds: ctx.visibleGraphIds,
         orientation: ctx.orientation,
+        highlightedNodeIds: ctx.highlightedNodeIds,
+        highlightedEdgeIds: ctx.highlightedEdgeIds,
       });
       renderer.setPointerToolMode?.(
         ctx.editorMode === "move-xz" ? "move-xz" : "orbit",
@@ -454,6 +478,8 @@ export function VisualizerShell({
       visibleGraphIds: state.visibleGraphIds,
       editorMode: state.editorMode,
       rendererTheme,
+      highlightedNodeIds,
+      highlightedEdgeIds,
     };
   }, [
     state.document,
@@ -466,6 +492,8 @@ export function VisualizerShell({
     state.visibleGraphIds,
     state.editorMode,
     rendererTheme,
+    highlightedNodeIds,
+    highlightedEdgeIds,
   ]);
 
   useEffect(() => {
@@ -516,6 +544,8 @@ export function VisualizerShell({
       visibleTiers: state.visibleTiers,
       visibleGraphIds: state.visibleGraphIds,
       orientation: state.orientation,
+      highlightedNodeIds,
+      highlightedEdgeIds,
     });
   }, [
     state.selectedNodeId,
@@ -523,6 +553,8 @@ export function VisualizerShell({
     state.visibleTiers,
     state.visibleGraphIds,
     state.orientation,
+    highlightedNodeIds,
+    highlightedEdgeIds,
   ]);
 
   useEffect(() => {
@@ -640,6 +672,11 @@ export function VisualizerShell({
       const message = err instanceof Error ? err.message : "Failed to read file.";
       setError(message);
     }
+  };
+
+  const handleSearchJump = (target: SearchJumpTarget) => {
+    selectNode(target.nodeId);
+    rendererRef.current?.focusNode(target.nodeId);
   };
 
   const flipLabel =
@@ -1344,7 +1381,8 @@ export function VisualizerShell({
           <section
             aria-label="3D Ontology Viewport"
             style={{
-              position: "relative",
+              display: "flex",
+              flexDirection: "column",
               minHeight: 0,
               border: `1px solid ${activeTheme.surface.border}`,
               borderRadius: activeTheme.surface.borderRadius,
@@ -1352,143 +1390,153 @@ export function VisualizerShell({
               background: rendererTheme.backgroundColor,
             }}
           >
-            <div
-              data-testid="viewport-tier-labels"
-              aria-label="Ontology Tier Stack"
-              style={{
-                position: "absolute",
-                top: "12px",
-                left: "12px",
-                zIndex: 2,
-                pointerEvents: "none",
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                padding: "10px 12px",
-                borderRadius: "8px",
-                border: `1px solid ${activeTheme.surface.border}`,
-                background:
-                  state.themeMode === "light" || state.backdropMode === "sky"
-                    ? "rgba(255, 255, 255, 0.88)"
-                    : "rgba(15, 23, 42, 0.84)",
-                backdropFilter: "blur(6px)",
-                fontSize: "12px",
-                fontWeight: 600,
-              }}
-            >
-              {orderedTiers.map((spec) => {
-                const visible = state.visibleTiers[spec.tier];
-                return (
-                  <div
-                    key={spec.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      opacity: visible ? 1 : 0.42,
-                      color:
-                        state.themeMode === "light" || state.backdropMode === "sky"
-                          ? "#0f172a"
-                          : activeTheme.text.primary,
-                    }}
-                  >
-                    <span
+            <SearchFilterBar
+              filter={searchFilter}
+              result={searchResult}
+              onQueryChange={(query) => dispatch({ type: "SET_SEARCH_QUERY", query })}
+              onJump={handleSearchJump}
+            />
+            <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+              <div
+                data-testid="viewport-tier-labels"
+                aria-label="Ontology Tier Stack"
+                style={{
+                  position: "absolute",
+                  top: "12px",
+                  left: "12px",
+                  zIndex: 2,
+                  pointerEvents: "none",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: `1px solid ${activeTheme.surface.border}`,
+                  background:
+                    state.themeMode === "light" || state.backdropMode === "sky"
+                      ? "rgba(255, 255, 255, 0.88)"
+                      : "rgba(15, 23, 42, 0.84)",
+                  backdropFilter: "blur(6px)",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                {orderedTiers.map((spec) => {
+                  const visible = state.visibleTiers[spec.tier];
+                  return (
+                    <div
+                      key={spec.id}
                       style={{
-                        width: "10px",
-                        height: "10px",
-                        borderRadius: "2px",
-                        background: rendererTheme.plateColors[spec.tier],
-                        flexShrink: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        opacity: visible ? 1 : 0.42,
+                        color:
+                          state.themeMode === "light" || state.backdropMode === "sky"
+                            ? "#0f172a"
+                            : activeTheme.text.primary,
                       }}
-                    />
-                    <span>{spec.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {state.editorMode === "pick-link-target" && state.linkOriginNodeId && (
-              <div
-                data-testid="link-pick-banner"
-                role="status"
-                style={{
-                  position: "absolute",
-                  top: "12px",
-                  right: "12px",
-                  zIndex: 3,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "8px 12px",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.colors.categorical[0]}`,
-                  background: activeTheme.surface.surface,
-                  color: activeTheme.text.primary,
-                  fontSize: "12px",
-                  fontWeight: 600,
-                }}
-              >
-                <span>
-                  Click a target node to link from {state.linkOriginNodeId} (
-                  {state.linkPredicateDraft || "rdfs:seeAlso"})
-                </span>
-                <button
-                  type="button"
-                  onClick={cancelLinkPick}
-                  style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
-                >
-                  Cancel (Esc)
-                </button>
+                    >
+                      <span
+                        style={{
+                          width: "10px",
+                          height: "10px",
+                          borderRadius: "2px",
+                          background: rendererTheme.plateColors[spec.tier],
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>{spec.label}</span>
+                    </div>
+                  );
+                })}
               </div>
-            )}
 
-            {state.editorMode === "move-xz" && (
-              <div
-                data-testid="move-xz-banner"
-                role="status"
-                style={{
-                  position: "absolute",
-                  top: "12px",
-                  right: "12px",
-                  zIndex: 3,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "8px 12px",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.colors.categorical[1]}`,
-                  background: activeTheme.surface.surface,
-                  color: activeTheme.text.primary,
-                  fontSize: "12px",
-                  fontWeight: 600,
-                }}
-              >
-                <span>Drag any node along its tier XZ plane (Y locked)</span>
-                {Object.keys(state.stack.manualOffsets ?? {}).length > 0 && (
+              {state.editorMode === "pick-link-target" && state.linkOriginNodeId && (
+                <div
+                  data-testid="link-pick-banner"
+                  role="status"
+                  style={{
+                    position: "absolute",
+                    top: "12px",
+                    right: "12px",
+                    zIndex: 3,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.colors.categorical[0]}`,
+                    background: activeTheme.surface.surface,
+                    color: activeTheme.text.primary,
+                    fontSize: "12px",
+                    fontWeight: 600,
+                  }}
+                >
+                  <span>
+                    Click a target node to link from {state.linkOriginNodeId} (
+                    {state.linkPredicateDraft || "rdfs:seeAlso"})
+                  </span>
                   <button
                     type="button"
-                    data-testid="toolbar-reset-node-offsets-btn"
-                    onClick={() => resetNodeOffsets()}
-                    style={toolbarToggleStyle(false, activeTheme.colors.categorical[1], activeTheme)}
+                    onClick={cancelLinkPick}
+                    style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
                   >
-                    Reset Positions
+                    Cancel (Esc)
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEditorMode("select")}
-                  style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
-                >
-                  Exit (Esc)
-                </button>
-              </div>
-            )}
+                </div>
+              )}
 
-            <div
-              ref={viewportRef}
-              data-testid="ontology-viewport"
-              style={{ width: "100%", height: "100%", minHeight: 0 }}
-            />
+              {state.editorMode === "move-xz" && (
+                <div
+                  data-testid="move-xz-banner"
+                  role="status"
+                  style={{
+                    position: "absolute",
+                    top: "12px",
+                    right: "12px",
+                    zIndex: 3,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.colors.categorical[1]}`,
+                    background: activeTheme.surface.surface,
+                    color: activeTheme.text.primary,
+                    fontSize: "12px",
+                    fontWeight: 600,
+                  }}
+                >
+                  <span>Drag any node along its tier XZ plane (Y locked)</span>
+                  {Object.keys(state.stack.manualOffsets ?? {}).length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="toolbar-reset-node-offsets-btn"
+                      onClick={() => resetNodeOffsets()}
+                      style={toolbarToggleStyle(false, activeTheme.colors.categorical[1], activeTheme)}
+                    >
+                      Reset Positions
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEditorMode("select")}
+                    style={toolbarToggleStyle(false, activeTheme.colors.categorical[0], activeTheme)}
+                  >
+                    Exit (Esc)
+                  </button>
+                </div>
+              )}
+
+              <div
+                ref={viewportRef}
+                data-testid="ontology-viewport"
+                data-node-count={state.document.nodes.length}
+                data-edge-count={state.document.edges.length}
+                style={{ position: "absolute", inset: 0 }}
+              />
+            </div>
           </section>
 
           <aside

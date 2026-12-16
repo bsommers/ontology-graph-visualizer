@@ -86,6 +86,7 @@ export interface VisualizerState {
   readonly reducedMotion: boolean;
   readonly errorMessage: string | null;
   readonly contextLost: boolean;
+  readonly searchQuery: string;
 }
 
 export type VisualizerAction =
@@ -185,6 +186,7 @@ export type VisualizerAction =
   | { readonly type: "SET_ERROR"; readonly message: string | null }
   | { readonly type: "SET_CONTEXT_LOST"; readonly contextLost: boolean }
   | { readonly type: "SET_CAMERA_PRESET"; readonly preset: CameraPreset }
+  | { readonly type: "SET_SEARCH_QUERY"; readonly query: string }
   | { readonly type: "RESET_VIEW" };
 
 export interface VisualizerKeyEvent {
@@ -333,6 +335,7 @@ export function createInitialVisualizerState(
     reducedMotion,
     errorMessage: null,
     contextLost: false,
+    searchQuery: "",
   };
 }
 
@@ -856,6 +859,11 @@ export function visualizerReducer(
       return {
         ...state,
         cameraPreset: action.preset,
+      };
+    case "SET_SEARCH_QUERY":
+      return {
+        ...state,
+        searchQuery: action.query,
       };
     case "RESET_VIEW":
       return {

@@ -28,6 +28,17 @@ export type {
 } from "./model/ontologyGraph";
 
 export {
+  DEFAULT_SEARCH_FILTER,
+  filterSceneEntities,
+  isSearchFilterActive,
+} from "./model/searchFilter";
+export type {
+  SceneSearchFilter,
+  SceneSearchResult,
+  SearchJumpTarget,
+} from "./model/searchFilter";
+
+export {
   addNodeToKnowledgeGraph,
   addOrReplaceTierModule,
   composeStack,
