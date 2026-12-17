@@ -9,23 +9,23 @@ findings:
     title: "A `null` or non-string field in a loaded stack bundle crashes the app on the first search"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The result list hides the node that was just jumped to"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The current-match index survives changes to the result set"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A predicate filter that leaves the document stays stored and later reactivates"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The smoke's jump and cycling checks cannot fail for the behaviour they name"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A bad `PLAYWRIGHT_MODULE_PATH` is silently ignored"
   - id: IN-01
     severity: info
@@ -51,7 +51,7 @@ findings:
     severity: info
     disposition: open
     title: "Minor text and lint scope"
-open: 11
+open: 6
 total: 12
 recorded: 2026-12-16T20:44:46.033Z
 ---
@@ -61,11 +61,11 @@ recorded: 2026-12-16T20:44:46.033Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-01 | critical | fixed | plan 08-04 |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
+| WR-01 | warning | fixed | plan 08-05 |
+| WR-02 | warning | fixed | plan 08-05 |
+| WR-03 | warning | fixed | plan 08-05 |
+| WR-04 | warning | fixed | plan 08-05 |
+| WR-05 | warning | fixed | plan 08-05 |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |

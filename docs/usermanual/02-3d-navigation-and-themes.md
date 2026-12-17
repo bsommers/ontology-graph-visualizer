@@ -35,9 +35,9 @@ The bar above the 3D viewport searches the loaded stack. Matching is a literal, 
 
 - **Query:** matches node labels, IDs, URIs, graph IDs and kinds, and edge labels, predicates, IDs and endpoint IDs.
 - **Tier filter (`All Tiers`):** keeps nodes of one tier. An edge matches when either endpoint is in that tier.
-- **Predicate filter (`All Predicates`):** lists only edges with that predicate and lights their endpoints.
+- **Predicate filter (`All Predicates`):** lists only edges with that predicate and lights their endpoints. If the selected predicate no longer exists in the stack (for example after Undo or deleting the last such edge), the filter returns to `All Predicates` and stays there; the query and tier filter are kept.
 - **Dimming:** non-matching nodes and edges are dimmed, never removed. The **`×`** button clears the query and both filters and restores the scene.
-- **Results:** at most 50 rows are listed at a time; the counter shows the true total (`Showing 50 of N matches`).
+- **Results:** at most 50 rows are listed at a time; the counter shows the true total (`Showing 50 of N matches`). The list sits on the right side of the bar, so the node you jumped to stays visible in the middle of the viewport. The highlighted result follows its node or edge when modules are reordered or edited, instead of staying at the same row position.
 - **Cycling:** **`Enter`**, **`Jump to Match`** or **`↓`** go to the next match and **`↑`** to the previous one, wrapping at both ends. Each jump selects the node, opens it in the `Node Inspector`, moves the camera to it and re-shows its tier if that tier was hidden. An edge result jumps to its source node.
 - **Keyboard:** **`/`** or **`Ctrl+K`** (**`Cmd+K`** on macOS) focuses the search box. On layouts where `/` needs `Shift`, use `Ctrl+K`. The first **`Escape`** closes the result list; the next one leaves the search box.
 

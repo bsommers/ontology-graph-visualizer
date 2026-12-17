@@ -50,6 +50,9 @@ created: "2026-12-15"
 | 08-04-01 | 04 | 1 | UX-01 | unit+integration | `bash scripts/verify.sh --only lint unit:search-filter integration:stack-load-search` | ✅ green |
 | 08-04-02 | 04 | 1 | UX-01 | security+integration | `bash scripts/verify.sh --only lint security:stack-load-shapes security:ingest-bounds unit:stack-composer unit:saas-devops-stack unit:turtle-roundtrip integration:ingest-pipeline integration:stack-load-search unit:search-filter` | ✅ green |
 | 08-04-03 | 04 | 1 | UX-01 | full+browser | `bash scripts/verify.sh && bash scripts/verify.sh --browser` | ✅ green |
+| 08-05-01 | 05 | 2 | UX-01 | integration+browser | `bash scripts/verify.sh --only lint integration:search-jump integration:search-reorder-wiring && pnpm run build && pnpm run smoke:webgl` | ✅ green |
+| 08-05-02 | 05 | 2 | UX-01 | unit+integration+browser | `bash scripts/verify.sh --only lint unit:search-filter integration:search-reorder-wiring integration:search-jump && pnpm run build && pnpm run smoke:webgl` | ✅ green |
+| 08-05-03 | 05 | 2 | UX-01, TEST-01 | full+browser | `bash scripts/verify.sh && bash scripts/verify.sh --browser` | ✅ green |
 
 | gap | - | - | UX-01 (row click, Jump, Enter, arrows call the jump with the right target) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
 | gap | - | - | DATA-02 (move buttons reorder their own tier; Undo/Redo) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
@@ -73,7 +76,7 @@ Threat mitigations are listed in each plan's `<threat_model>`.
 
 | Behavior | Requirement | Why manual | Instructions |
 |----------|-------------|------------|--------------|
-| A jump from the UI moves the camera | UX-01 | The shell's `focusNode` call needs a mounted renderer; the Node suite has no DOM and the smoke asserts selection only (08-REVIEW WR-04). `renderer.focusNode` itself is covered by `system:visualizer-e2e`. | Run `pnpm run dev`, select a camera preset, search a node, press Enter, confirm the view recentres on it (press Escape to close the list, WR-01). |
+| _None_ | - | - | Every behaviour in this phase now has an automated check. |
 
 ---
 
@@ -90,4 +93,4 @@ Threat mitigations are listed in each plan's `<threat_model>`.
 
 ## Known Defects (from 08-REVIEW.md, no tests added)
 
-WR-01 to WR-05 and IN-01 to IN-06 remain open (CR-01 was fixed by plan 08-04). Passing status does not cover them.
+IN-01 to IN-06 remain open, including W6 (IN-04, keyboard focus lost at a move boundary). CR-01 was fixed by plan 08-04 and WR-01 to WR-05 by plan 08-05. Passing status does not cover the open items.

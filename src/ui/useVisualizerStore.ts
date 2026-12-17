@@ -41,6 +41,7 @@ import {
   type OntologyLayerModule,
   type OntologyStackState,
 } from "../model/stackComposer";
+import { extractDistinctPredicates } from "../model/searchFilter";
 import type { CameraController, CameraPreset } from "../scene/cameraContract";
 import type { BackdropMode } from "../scene/rendererAdapter";
 
@@ -306,6 +307,12 @@ function applyStackUpdate(
     editorMode: nextEditorMode,
     linkOriginNodeId: linkOriginStillExists ? state.linkOriginNodeId : null,
     validationWarnings: collectSceneWarnings(composed.document),
+    // A stored predicate that left the document returns to "all" so Redo cannot revive it.
+    searchPredicateFilter:
+      state.searchPredicateFilter === "all" ||
+      extractDistinctPredicates(composed.document).includes(state.searchPredicateFilter)
+        ? state.searchPredicateFilter
+        : "all",
     editorDraft:
       state.editorDraft && !state.editorDraft.dirty ? null : state.editorDraft,
     selectedNodeId: nextSelectedNodeId,

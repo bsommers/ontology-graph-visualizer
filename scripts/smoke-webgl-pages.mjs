@@ -4,7 +4,8 @@
  * Tests whatever is in dist/; run `pnpm run build` first (verify.sh --browser does).
  * Never downloads a browser, installs packages or contacts a non-loopback host.
  * Environment: PLAYWRIGHT_MODULE_PATH, PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
- * PLAYWRIGHT_BROWSERS_PATH.
+ * PLAYWRIGHT_BROWSERS_PATH. A non-empty PLAYWRIGHT_MODULE_PATH must load and export
+ * chromium; if it does not, the run fails naming the variable and never falls back.
  */
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -151,14 +152,29 @@ function playwrightNextToPathExecutable() {
   return null;
 }
 
+/** A set PLAYWRIGHT_MODULE_PATH must load and export chromium; it never falls back. */
+async function loadOverrideChromium(override) {
+  const file = path.resolve(override);
+  let loaded;
+  try {
+    loaded = await import(pathToFileURL(file).href);
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    throw new Error(`PLAYWRIGHT_MODULE_PATH=${file} could not be imported: ${cause}`, { cause: error });
+  }
+  const chromium = loaded.chromium ?? loaded.default?.chromium;
+  if (!chromium) {
+    throw new Error(`PLAYWRIGHT_MODULE_PATH=${file} loaded but exports no chromium`);
+  }
+  return chromium;
+}
+
 async function loadChromium() {
   const override = process.env.PLAYWRIGHT_MODULE_PATH;
-  const candidates = [
-    override ? pathToFileURL(path.resolve(override)).href : null,
-    "playwright-core",
-    "playwright",
-    playwrightNextToPathExecutable(),
-  ];
+  if (override) {
+    return loadOverrideChromium(override);
+  }
+  const candidates = ["playwright-core", "playwright", playwrightNextToPathExecutable()];
   for (const candidate of candidates) {
     if (!candidate) {
       continue;
@@ -815,6 +831,8 @@ async function docsJourney(browser, server) {
 /* ---------- main ---------- */
 
 async function main() {
+  // First, so a bad override is reported without a build, a server or a browser.
+  const chromium = await loadChromium();
   check(existsSync(path.join(distDir, "index.html")), "dist/index.html is missing. Run 'pnpm run build' first");
 
   const servers = [];
@@ -832,7 +850,6 @@ async function main() {
     }
     ok("static server refuses encoded path traversal");
 
-    const chromium = await loadChromium();
     browser = await chromium.launch({
       executablePath: findChromiumExecutable(chromium),
       args: WEBGL_ARGS,

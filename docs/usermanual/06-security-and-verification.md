@@ -42,13 +42,13 @@ bash scripts/verify.sh --browser          # pnpm run build, then the smoke
 pnpm run build && pnpm run smoke:webgl    # the same two steps by hand
 ```
 
-`pnpm run smoke:webgl` alone tests whatever is already in `dist/`. It prints one `ok - ...` line per check and ends with `SMOKE PASS <n> checks`, or `SMOKE FAIL: <reason>` with exit code 1. A console error, page error, failed or 4xx request, or non-loopback request fails the run. It serves files on an ephemeral `127.0.0.1` port.
+`pnpm run smoke:webgl` alone tests whatever is already in `dist/`. It prints one `ok - ...` line per check and ends with `SMOKE PASS <n> checks`, or `SMOKE FAIL: <reason>` with exit code 1. A console error, page error, failed or 4xx request, or non-loopback request fails the run. It serves files on an ephemeral `127.0.0.1` port. Besides rendering and docs checks, the journey proves that a search jump moves the camera (including a re-jump from a fixed camera preset), that next and previous follow the Node Inspector, that the highlighted result keeps its entity across a module reorder and Undo, and that the result list leaves the canvas centre uncovered at 1280x720.
 
 It needs an existing Playwright (`playwright-core` or `playwright`, project or system-wide) and Chromium. **It never downloads a browser or installs packages**, and fails if either is missing. Two environment variables override discovery:
 
 | Variable | Value |
 | --- | --- |
-| `PLAYWRIGHT_MODULE_PATH` | Path to the Playwright `index.mjs` |
+| `PLAYWRIGHT_MODULE_PATH` | Path to the Playwright `index.mjs`. When set, it must load and export `chromium`; otherwise the run fails with `SMOKE FAIL` naming the variable. There is no fallback to another Playwright |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Path to a Chromium or headless-shell binary |
 
 Without the second variable, the Playwright cache (`PLAYWRIGHT_BROWSERS_PATH`, default `~/.cache/ms-playwright`) is searched using the Linux layout; on other platforms set the executable path. The smoke does not check real GPU drivers or judge colors.
