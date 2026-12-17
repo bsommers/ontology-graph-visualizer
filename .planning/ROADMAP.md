@@ -74,7 +74,7 @@
   2. User can reorder Tier 2–4 modules/subgraphs in `StackManagerPanel` with deterministic layout updates and Undo/Redo support.
   3. A repeatable Playwright WebGL + Pages smoke script verifies both `dist/` and `docs/` with 0 console/page errors.
 
-**Plans:** 3/3 plans executed in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser)
+**Plans:** 3/5 plans executed in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser), plus 2 gap-closure plans from 08-VERIFICATION.md
 
 Plans:
 **Wave 1**
@@ -85,6 +85,10 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 08-03-PLAN.md — Automated Playwright WebGL & Pages fidelity smoke target (wave 3, TEST-01)
+
+**Gap closure** *(from 08-VERIFICATION.md and 08-REVIEW.md; run with `--gaps-only`)*
+- [ ] 08-04-PLAN.md — Stack-load shape validation and string-only search guard, CR-01 and I1 (gap wave 1, UX-01)
+- [ ] 08-05-PLAN.md — Jump clearance, active-match identity, predicate reset, smoke jump proof and fail-loud module override, WR-01 to WR-05 (gap wave 2, depends on 08-04, UX-01, TEST-01)
 
 ## Progress
 
@@ -97,4 +101,4 @@ Plans:
 | 5. Interactive Editor & XZ Dragging | v1.1 | 3/3 | Complete | 2026-11-30 |
 | 6. Shaders, Chunking & BFO 2020 Stack | v1.1 | 3/3 | Complete | 2026-12-13 |
 | 7. GitHub Pages, Viewer & User Manual | v1.1 | 1/1 | Complete | 2026-12-14 |
-| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 3/3 | In Progress | - |
+| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 3/5 | In Progress | - |
