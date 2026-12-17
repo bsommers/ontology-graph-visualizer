@@ -16,6 +16,8 @@ import {
 import { serializeSceneDocument } from "./exportIr";
 import {
   DEFAULT_INGEST_LIMITS,
+  isValidEdgeShape,
+  isValidNodeShape,
   parseJsonIr,
   type IngestLimits,
   type ParseResult,
@@ -119,6 +121,115 @@ function isValidStackShape(raw: unknown): raw is OntologyStackState {
     Array.isArray(raw.crossLayerLinks) &&
     isValidManualOffsetsShape(raw.manualOffsets)
   );
+}
+
+const NODE_OPTIONAL_KEYS = [
+  "uri",
+  "kind",
+  "description",
+  "sourceRef",
+  "properties",
+  "constraints",
+] as const;
+const EDGE_OPTIONAL_KEYS = ["label", "directed", "metadata"] as const;
+
+/** Copy of a record entry without the listed keys whose value is exactly null; others pass through. */
+function dropNullOptionals(entry: unknown, optionalKeys: readonly string[]): unknown {
+  if (!isPlainRecord(entry)) {
+    return entry;
+  }
+  const copy: Record<string, unknown> = { ...entry };
+  for (const key of optionalKeys) {
+    if (copy[key] === null) {
+      delete copy[key];
+    }
+  }
+  return copy;
+}
+
+function describeEntityId(entry: unknown): string {
+  return isPlainRecord(entry) && typeof entry.id === "string" ? ` (id "${entry.id}")` : "";
+}
+
+const ENTITY_EXPECTATION =
+  "Expected string id, label and graphId, a numeric tier, and optional fields of the right type (null counts as absent).";
+
+type NormalizeResult =
+  | { readonly ok: true; readonly stack: OntologyStackState }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Treats null in an optional entity field as absent, then requires every module node, module
+ * edge and cross-layer link to pass the Scene-IR shape validators. Builds new objects and
+ * never coerces: any other mismatch is refused with a located error.
+ */
+function normalizeStackEntities(stack: OntologyStackState): NormalizeResult {
+  const normalizeModule = (mod: OntologyLayerModule): NormalizeResult | OntologyLayerModule => {
+    const nodes = mod.nodes.map((n) => dropNullOptionals(n, NODE_OPTIONAL_KEYS));
+    for (let i = 0; i < nodes.length; i++) {
+      if (!isValidNodeShape(nodes[i])) {
+        return {
+          ok: false,
+          error: `Invalid node in module "${mod.id}" at nodes[${i}]${describeEntityId(nodes[i])}. ${ENTITY_EXPECTATION}`,
+        };
+      }
+    }
+    const edges = mod.edges.map((e) => dropNullOptionals(e, EDGE_OPTIONAL_KEYS));
+    for (let i = 0; i < edges.length; i++) {
+      if (!isValidEdgeShape(edges[i])) {
+        return {
+          ok: false,
+          error: `Invalid edge in module "${mod.id}" at edges[${i}]${describeEntityId(edges[i])}. ${ENTITY_EXPECTATION}`,
+        };
+      }
+    }
+    return { ...mod, nodes: nodes as OntologyNode[], edges: edges as OntologyEdge[] };
+  };
+
+  const normalizeAll = (
+    mods: readonly OntologyLayerModule[],
+  ): NormalizeResult | readonly OntologyLayerModule[] => {
+    const out: OntologyLayerModule[] = [];
+    for (const mod of mods) {
+      const result = normalizeModule(mod);
+      if ("ok" in result) {
+        return result;
+      }
+      out.push(result);
+    }
+    return out;
+  };
+
+  const foundation = normalizeModule(stack.tier1Foundation);
+  if ("ok" in foundation) return foundation;
+  const tier2 = normalizeAll(stack.tier2Middle);
+  if ("ok" in tier2) return tier2;
+  const tier3 = normalizeAll(stack.tier3Domains);
+  if ("ok" in tier3) return tier3;
+  const tier4 = normalizeAll(stack.tier4Graphs);
+  if ("ok" in tier4) return tier4;
+
+  const links = stack.crossLayerLinks.map((l) => dropNullOptionals(l, EDGE_OPTIONAL_KEYS));
+  for (let i = 0; i < links.length; i++) {
+    if (!isValidEdgeShape(links[i])) {
+      return {
+        ok: false,
+        error: `Invalid cross-layer link at crossLayerLinks[${i}]${describeEntityId(links[i])}. ${ENTITY_EXPECTATION}`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    stack: {
+      ...stack,
+      tier1Foundation: foundation,
+      tier2Middle: tier2,
+      tier3Domains: tier3,
+      tier4Graphs: tier4,
+      crossLayerLinks: links as OntologyEdge[],
+    },
+  };
 }
 
 function canonicalizeModule(mod: OntologyLayerModule): OntologyLayerModule {
@@ -337,6 +448,11 @@ export function loadStackFromString(
           issues: [],
         };
       }
+      const normalized = normalizeStackEntities(parsed.stack);
+      if (!normalized.ok) {
+        return { ok: false, error: normalized.error, issues: [] };
+      }
+      const stack = normalized.stack;
       const maxNodes = resolveBoundLimit(
         limits?.maxNodes,
         DEFAULT_INGEST_LIMITS.maxNodes,
@@ -346,19 +462,19 @@ export function loadStackFromString(
         DEFAULT_INGEST_LIMITS.maxEdges,
       );
       const allModules = [
-        parsed.stack.tier1Foundation,
-        ...parsed.stack.tier2Middle,
-        ...parsed.stack.tier3Domains,
-        ...parsed.stack.tier4Graphs,
+        stack.tier1Foundation,
+        ...stack.tier2Middle,
+        ...stack.tier3Domains,
+        ...stack.tier4Graphs,
       ];
       const seenNodeIds = new Set<string>();
-      let rawEdgeCount = parsed.stack.crossLayerLinks.length;
+      let rawEdgeCount = stack.crossLayerLinks.length;
       if (rawEdgeCount > maxEdges) {
         const msg = `Edge count ${rawEdgeCount} exceeds limit ${maxEdges}.`;
         return {
           ok: false,
           error: msg,
-          issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+          issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: stack.id }],
         };
       }
       for (const mod of allModules) {
@@ -369,7 +485,7 @@ export function loadStackFromString(
             return {
               ok: false,
               error: msg,
-              issues: [{ code: "NODE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+              issues: [{ code: "NODE_LIMIT_EXCEEDED", message: msg, entityId: stack.id }],
             };
           }
         }
@@ -379,12 +495,12 @@ export function loadStackFromString(
           return {
             ok: false,
             error: msg,
-            issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: parsed.stack.id }],
+            issues: [{ code: "EDGE_LIMIT_EXCEEDED", message: msg, entityId: stack.id }],
           };
         }
       }
 
-      const composed = composeStack(parsed.stack);
+      const composed = composeStack(stack);
       const validation = validateSceneDocument(composed.document, {
         maxNodes,
         maxEdges,
@@ -396,7 +512,7 @@ export function loadStackFromString(
           issues: validation.issues,
         };
       }
-      return { ok: true, value: parsed.stack };
+      return { ok: true, value: stack };
     }
 
     const sceneParsed = parseJsonIr(raw, limits);
