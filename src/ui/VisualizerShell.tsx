@@ -41,6 +41,7 @@ import type {
 import { EditorPanel } from "./EditorPanel";
 import { NodeInspectorPanel } from "./NodeInspectorPanel";
 import { SearchFilterBar } from "./SearchFilterBar";
+import { jumpToSearchTarget } from "./searchJump";
 import { StackManagerPanel } from "./StackManagerPanel";
 import { TierAnalyticsPanel } from "./TierAnalyticsPanel";
 import {
@@ -696,15 +697,13 @@ export function VisualizerShell({
     }
   };
 
-  const handleSearchJump = (target: SearchJumpTarget) => {
-    for (const tier of target.revealTiers) {
-      if (!state.visibleTiers[tier]) {
-        toggleTier(tier);
-      }
-    }
-    selectNode(target.nodeId);
-    rendererRef.current?.focusNode(target.nodeId);
-  };
+  const handleSearchJump = (target: SearchJumpTarget) =>
+    jumpToSearchTarget(target, {
+      visibleTiers: state.visibleTiers,
+      toggleTier,
+      selectNode,
+      focusNode: (nodeId) => rendererRef.current?.focusNode(nodeId),
+    });
 
   const flipLabel =
     state.orientation === "tier4-crown" ? "Tier 4: Crown" : "Tier 4: Roots";

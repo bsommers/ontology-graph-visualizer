@@ -414,12 +414,51 @@ async function checkSearchJump(page) {
     (await first.getAttribute("data-node-id")) === "inst:vpc_prod_core",
     "first result is not inst:vpc_prod_core",
   );
-  for (const control of ["viewport-search-next", "viewport-search-prev"]) {
-    await byId(page, control).click();
-    check((await currentRow(page)) >= 0, `${control} left no current result`);
-    await inspector.filter({ hasText: "vpc-prod-core" }).waitFor();
-  }
-  ok("Enter jumps to vpc-prod-core in the inspector; next and previous keep a current match");
+  ok("Enter jumps to vpc-prod-core in the inspector");
+
+  // Selection and highlight are identical in both shots, so only the camera can differ.
+  await page.getByRole("button", { name: "Iso", exact: true }).click();
+  await results(page).waitFor({ state: "hidden" });
+  const preset = await stableShot(page);
+  await searchInput(page).focus();
+  await searchInput(page).press("Enter");
+  await page.keyboard.press("Escape");
+  await results(page).waitFor({ state: "hidden" });
+  const jumped = await stableShot(page);
+  check(!jumped.equals(preset), "re-jumping from a fixed camera preset did not move the camera");
+  ok("re-jumping to the selected node from the Iso preset moves the camera");
+}
+
+/** Node labels of the first two result rows plus their node ids. */
+const firstNodeRows = (page) =>
+  byId(page, "viewport-search-result").evaluateAll((rows) =>
+    rows.slice(0, 2).map((row) => ({
+      id: row.getAttribute("data-node-id"),
+      label: row.querySelectorAll("span")[1]?.textContent ?? "",
+    })),
+  );
+
+const inspectorTitle = async (page) =>
+  ((await byId(page, "node-inspector-body").innerText()).split("\n")[0] ?? "").trim();
+
+async function checkMatchCycling(page) {
+  await byId(page, "viewport-search-clear").click();
+  await searchInput(page).fill("vpc");
+  await searchInput(page).press("Enter");
+  const [first, second] = await firstNodeRows(page);
+  check(first && second && first.id !== second.id, "query vpc needs two distinct node matches");
+  check((await currentRow(page)) === 0, "Enter did not make the first row current");
+  await byId(page, "node-inspector-body").filter({ hasText: first.label }).waitFor();
+  check((await inspectorTitle(page)) === first.label, "inspector title is not the first match");
+  await byId(page, "viewport-search-next").click();
+  check((await currentRow(page)) === 1, "next did not move to the second row");
+  await byId(page, "node-inspector-body").filter({ hasText: second.label }).waitFor();
+  check((await inspectorTitle(page)) === second.label, "inspector title did not follow next");
+  await byId(page, "viewport-search-prev").click();
+  check((await currentRow(page)) === 0, "previous did not return to the first row");
+  await byId(page, "node-inspector-body").filter({ hasText: first.label }).waitFor();
+  check((await inspectorTitle(page)) === first.label, "inspector title did not follow previous");
+  ok("next and previous move the current row and the inspector title through both vpc matches");
 }
 
 async function checkHiddenTierReveal(page) {
@@ -640,6 +679,7 @@ async function visualizerJourney(browser, server) {
   const shotA = await checkReorderAndUndo(page);
   await checkTierFilter(page, shotA);
   await checkSearchJump(page);
+  await checkMatchCycling(page);
   await checkHiddenTierReveal(page);
   await checkResultList(page);
   await checkKeyboard(page);
