@@ -185,3 +185,41 @@ describe("UX-01 match cycling", () => {
     expect(getMatchWindowStart(119, 120)).toBe(70);
   });
 });
+
+describe("CR-01 search tolerates malformed field values", () => {
+  const MALFORMED = {
+    ...DOC,
+    nodes: [
+      { id: "m-null-uri", label: "NullUri", tier: 1, graphId: "upper", uri: null },
+      { id: "m-num-uri", label: "NumUri", tier: 1, graphId: "upper", uri: 42 },
+      { id: "m-kind", label: "KindSeven", tier: 3, graphId: "domain-g", kind: 7 },
+      { id: "m-label", label: 5, tier: 4, graphId: "ops-kg" },
+    ],
+    edges: [
+      { id: "m-e-null", source: "m-null-uri", target: "m-num-uri", predicate: "ex:a", label: null },
+      { id: "m-e-num", source: "m-kind", target: "m-label", predicate: "ex:b", label: 7 },
+    ],
+  } as unknown as OntologySceneDocument;
+
+  const run = (overrides: Partial<SceneSearchFilter>) =>
+    filterSceneEntities(MALFORMED, { ...DEFAULT_SEARCH_FILTER, ...overrides });
+
+  it("never throws for a query, a tier-only filter or a predicate-only filter", () => {
+    expect(() => run({ query: "zzz" })).not.toThrow();
+    expect(() => run({ tier: 3 })).not.toThrow();
+    expect(() => run({ predicate: "ex:a" })).not.toThrow();
+    expect(run({ query: "zzz" })).toEqual(EMPTY_RESULT);
+  });
+
+  it("searches string values only: numbers are not stringified (CR-01-A4)", () => {
+    expect(run({ query: "42" }).matchedNodeIds).toEqual([]);
+    expect(run({ query: "m-null-uri" }).matchedNodeIds).toEqual(["m-null-uri"]);
+  });
+
+  it("falls back to the id or predicate when a label is not a string", () => {
+    const node = run({ query: "m-label" }).jumpTargets.find((t) => t.kind === "node");
+    expect(node?.label).toBe("m-label");
+    const edge = run({ predicate: "ex:b" }).jumpTargets.find((t) => t.kind === "edge");
+    expect(edge?.label).toBe("ex:b");
+  });
+});

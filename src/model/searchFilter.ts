@@ -40,9 +40,17 @@ export function isSearchFilterActive(filter: SceneSearchFilter): boolean {
   return filter.query.trim().length > 0 || filter.tier !== "all" || filter.predicate !== "all";
 }
 
-/** Literal, case-insensitive substring test; `needle` must already be lowercase. */
-function matchesQuery(values: readonly (string | undefined)[], needle: string): boolean {
-  return values.some((value) => value !== undefined && value.toLowerCase().includes(needle));
+/**
+ * Literal, case-insensitive substring test; `needle` must already be lowercase.
+ * Only runtime strings are candidates, so loaded data of any other JSON type never throws.
+ */
+function matchesQuery(values: readonly unknown[], needle: string): boolean {
+  return values.some((value) => typeof value === "string" && value.toLowerCase().includes(needle));
+}
+
+/** A label is usable only when it is a non-empty string. */
+function labelOr(label: unknown, fallback: string): string {
+  return typeof label === "string" && label !== "" ? label : fallback;
 }
 
 function toNodeTarget(node: OntologyNode): SearchJumpTarget {
@@ -52,7 +60,7 @@ function toNodeTarget(node: OntologyNode): SearchJumpTarget {
     nodeId: node.id,
     tier: node.tier,
     revealTiers: [node.tier],
-    label: node.label || node.id,
+    label: labelOr(node.label, node.id),
   };
 }
 
@@ -67,7 +75,7 @@ function toEdgeTarget(
     nodeId: edge.source,
     tier: sourceTier,
     revealTiers: sourceTier === targetTier ? [sourceTier] : [sourceTier, targetTier],
-    label: edge.label || edge.predicate,
+    label: labelOr(edge.label, edge.predicate),
   };
 }
 
