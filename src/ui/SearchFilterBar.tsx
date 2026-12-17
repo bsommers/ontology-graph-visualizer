@@ -12,8 +12,10 @@ import { useTheme } from "lumagrid";
 import { ONTOLOGY_TIERS, type OntologyTier } from "../model/ontologyGraph";
 import {
   MAX_VISIBLE_SEARCH_MATCHES,
+  findActiveIndex,
   getMatchWindowStart,
   isSearchFilterActive,
+  searchTargetKey,
   stepMatchIndex,
   type SceneSearchFilter,
   type SceneSearchResult,
@@ -59,7 +61,7 @@ export function SearchFilterBar({
 }: SearchFilterBarProps) {
   const theme = useTheme();
   const accent = theme.name === "light" ? "#2563eb" : theme.colors.categorical[0];
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -68,7 +70,7 @@ export function SearchFilterBar({
   const total = targets.length;
   const active = isSearchFilterActive(filter);
   const open = active && !dismissed;
-  const current = activeIndex < total ? activeIndex : -1;
+  const current = findActiveIndex(targets, activeKey);
   const windowStart = getMatchWindowStart(current, total);
   const rows = targets.slice(windowStart, windowStart + MAX_VISIBLE_SEARCH_MATCHES);
   const countText = !active
@@ -94,7 +96,7 @@ export function SearchFilterBar({
   }, [current, open]);
 
   const restart = () => {
-    setActiveIndex(-1);
+    setActiveKey(null);
     setDismissed(false);
   };
 
@@ -102,7 +104,7 @@ export function SearchFilterBar({
     const next = stepMatchIndex(current, total, delta);
     const target = targets[next];
     if (target) {
-      setActiveIndex(next);
+      setActiveKey(searchTargetKey(target));
       onJump(target);
     }
   };
@@ -300,13 +302,14 @@ export function SearchFilterBar({
           style={{
             position: "absolute",
             top: "100%",
-            left: 0,
             right: 0,
+            width: "min(320px, 40%)",
             zIndex: 4,
             maxHeight: "min(320px, 50vh)",
             overflowY: "auto",
             background: theme.surface.surface,
             borderBottom: `1px solid ${theme.surface.border}`,
+            borderLeft: `1px solid ${theme.surface.border}`,
           }}
         >
           {total === 0 ? (
@@ -329,7 +332,7 @@ export function SearchFilterBar({
               const selected = index === current;
               return (
                 <button
-                  key={`${target.kind}:${target.id}`}
+                  key={searchTargetKey(target)}
                   type="button"
                   data-testid="viewport-search-result"
                   data-node-id={target.nodeId}
@@ -337,7 +340,7 @@ export function SearchFilterBar({
                   title={`${target.label} (${target.id})`}
                   onMouseDown={keepFocus}
                   onClick={() => {
-                    setActiveIndex(index);
+                    setActiveKey(searchTargetKey(target));
                     onJump(target);
                   }}
                   style={{

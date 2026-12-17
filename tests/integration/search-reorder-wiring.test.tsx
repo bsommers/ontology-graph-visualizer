@@ -8,10 +8,13 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThemeProvider, darkTheme } from "lumagrid";
 import { buildHospitalitySampleDocument } from "../../src/ingest/hospitalitySample";
+import { ONTOLOGY_STACK_PRESETS } from "../../src/ingest/ontologyCatalog";
 import {
   DEFAULT_SEARCH_FILTER,
   extractDistinctPredicates,
   filterSceneEntities,
+  findActiveIndex,
+  searchTargetKey,
   type SearchJumpTarget,
   type SceneSearchFilter,
 } from "../../src/model/searchFilter";
@@ -173,5 +176,64 @@ describe("DATA-02 module move buttons", () => {
       }
     }
     expect(exercised).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("WR-01 result list docking", () => {
+  it("docks the result list to the right edge with a width instead of spanning the bar", () => {
+    const doc = buildHospitalitySampleDocument();
+    const filter: SceneSearchFilter = { ...DEFAULT_SEARCH_FILTER, query: "room" };
+    const tree = renderTree(() =>
+      SearchFilterBar({
+        filter,
+        result: filterSceneEntities(doc, filter),
+        predicates: [],
+        onQueryChange: () => {},
+        onTierChange: () => {},
+        onPredicateChange: () => {},
+        onClear: () => {},
+        onJump: () => {},
+        onEscapeWhenClosed: () => {},
+      }),
+    );
+    const style = byTestId(tree, "viewport-search-results")[0]?.props.style as Record<string, unknown>;
+    expect(style.right).toBe(0);
+    expect(style).not.toHaveProperty("left");
+    expect(style.width).toBe("min(320px, 40%)");
+  });
+});
+
+describe("WR-02 active match survives reorder and Undo", () => {
+  it("keeps the entity identity when the result order changes", () => {
+    const saas = ONTOLOGY_STACK_PRESETS.find((p) => p.id === "saas-cloud-devsecops-4tier")!;
+    let state = createInitialVisualizerState(buildHospitalitySampleDocument());
+    state = visualizerReducer(state, { type: "LOAD_STACK", stack: saas.buildStack() });
+    state = visualizerReducer(state, { type: "SET_SEARCH_QUERY", query: "prod" });
+    const search = (s: VisualizerState) =>
+      filterSceneEntities(composeStack(s.stack).document, {
+        query: s.searchQuery,
+        tier: s.searchTierFilter,
+        predicate: s.searchPredicateFilter,
+      }).jumpTargets;
+
+    const before = search(state);
+    const original = before[0]!;
+    const key = searchTargetKey(original);
+
+    const firstModule = state.stack.tier4Graphs[0]!.id;
+    const moved = visualizerReducer(state, {
+      type: "REORDER_MODULE",
+      tier: 4,
+      moduleId: firstModule,
+      direction: "down",
+    });
+    const after = search(moved);
+    expect(searchTargetKey(after[0]!)).not.toBe(key);
+    expect(findActiveIndex(after, key)).toBeGreaterThan(0);
+    // Indexing by the old position would highlight a different entity: the WR-02 bug.
+    expect(searchTargetKey(after[0]!)).not.toBe(searchTargetKey(original));
+
+    const undone = visualizerReducer(moved, { type: "UNDO" });
+    expect(findActiveIndex(search(undone), key)).toBe(0);
   });
 });

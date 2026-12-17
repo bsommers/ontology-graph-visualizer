@@ -4,9 +4,12 @@ import {
   MAX_VISIBLE_SEARCH_MATCHES,
   extractDistinctPredicates,
   filterSceneEntities,
+  findActiveIndex,
   getMatchWindowStart,
   isSearchFilterActive,
+  searchTargetKey,
   stepMatchIndex,
+  type SearchJumpTarget,
   type SceneSearchFilter,
 } from "../../src/model/searchFilter";
 import type { OntologySceneDocument } from "../../src/model/ontologyGraph";
@@ -221,5 +224,33 @@ describe("CR-01 search tolerates malformed field values", () => {
     expect(node?.label).toBe("m-label");
     const edge = run({ predicate: "ex:b" }).jumpTargets.find((t) => t.kind === "edge");
     expect(edge?.label).toBe("ex:b");
+  });
+});
+
+describe("active match identity (WR-02)", () => {
+  const target = (kind: "node" | "edge", id: string): SearchJumpTarget => ({
+    kind,
+    id,
+    nodeId: id,
+    tier: 4,
+    revealTiers: [4],
+    label: id,
+  });
+
+  it("searchTargetKey separates a node from an edge with the same id and is stable", () => {
+    expect(searchTargetKey(target("node", "x"))).not.toBe(searchTargetKey(target("edge", "x")));
+    expect(searchTargetKey(target("node", "x"))).toBe(searchTargetKey(target("node", "x")));
+  });
+
+  it("findActiveIndex follows the entity and returns -1 when it is absent", () => {
+    const a = target("node", "a");
+    const b = target("node", "b");
+    const c = target("edge", "c");
+    const key = searchTargetKey(b);
+    expect(findActiveIndex([a, b, c], key)).toBe(1);
+    expect(findActiveIndex([c, b, a], key)).toBe(1);
+    expect(findActiveIndex([b, c, a], key)).toBe(0);
+    expect(findActiveIndex([a, c], key)).toBe(-1);
+    expect(findActiveIndex([a, b, c], null)).toBe(-1);
   });
 });

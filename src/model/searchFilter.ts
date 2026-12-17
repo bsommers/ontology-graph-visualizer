@@ -81,6 +81,22 @@ function toEdgeTarget(
 
 export const MAX_VISIBLE_SEARCH_MATCHES = 50;
 
+/** Identity of a result row: a node and an edge may share an id, so the kind is part of the key. */
+export function searchTargetKey(target: SearchJumpTarget): string {
+  return `${target.kind}:${target.id}`;
+}
+
+/** Index of the active entity in `targets`, or -1 when there is none or it left the results. */
+export function findActiveIndex(
+  targets: readonly SearchJumpTarget[],
+  activeKey: string | null,
+): number {
+  if (activeKey === null) {
+    return -1;
+  }
+  return targets.findIndex((target) => searchTargetKey(target) === activeKey);
+}
+
 /** Moves the active match by one, wrapping at both ends; -1 when there is none. */
 export function stepMatchIndex(current: number, total: number, delta: 1 | -1): number {
   if (total === 0) {

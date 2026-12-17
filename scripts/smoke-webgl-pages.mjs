@@ -526,6 +526,60 @@ async function checkKeyboard(page) {
   ok("Escape, / and Ctrl+K work, and f flips crown/roots");
 }
 
+/** Row id of the aria-current result, or null. */
+const currentRowId = (page) =>
+  byId(page, "viewport-search-result").evaluateAll(
+    (rows) => rows.find((row) => row.getAttribute("aria-current") === "true")?.getAttribute("data-node-id") ?? null,
+  );
+const firstRowId = (page) => byId(page, "viewport-search-result").first().getAttribute("data-node-id");
+
+/** WR-02: the highlighted result follows its entity across a module reorder and Undo. */
+async function checkActiveMatchSurvivesReorder(page) {
+  await searchInput(page).fill("prod");
+  await searchInput(page).press("Enter");
+  const recorded = await firstRowId(page);
+  check(recorded && (await currentRowId(page)) === recorded, "Enter did not make the first row current");
+  const before = await moduleIds(page, 4);
+  await byId(page, "tier4-module-row").first().locator('[data-testid^="module-move-down-"]').click();
+  check(
+    sameJson(await moduleIds(page, 4), [before[1], before[0], ...before.slice(2)]),
+    "move-down did not swap the first two Tier 4 rows",
+  );
+  await searchInput(page).focus();
+  await results(page).waitFor({ state: "visible" });
+  check((await firstRowId(page)) !== recorded, "reorder did not change the result order, check is vacuous");
+  check((await currentRowId(page)) === recorded, "the current row no longer follows its entity after reorder");
+  await byId(page, "toolbar-undo").click();
+  check(sameJson(await moduleIds(page, 4), before), "Undo did not restore the Tier 4 order");
+  await searchInput(page).focus();
+  await results(page).waitFor({ state: "visible" });
+  check((await currentRowId(page)) === recorded, "the current row no longer follows its entity after Undo");
+  await byId(page, "viewport-search-clear").click();
+  ok("the current result keeps its entity across a module reorder and Undo");
+}
+
+/** WR-01: after a jump the result list does not hide the canvas centre. */
+async function checkJumpTargetNotCovered(page) {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await searchInput(page).fill("a");
+  await searchInput(page).press("Enter");
+  await results(page).waitFor({ state: "visible" });
+  const canvas = await boxOf(viewportCanvas(page), "canvas");
+  const list = await boxOf(results(page), "result list");
+  const centre = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  check(
+    !(centre.x >= list.x && centre.x <= list.x + list.width && centre.y >= list.y && centre.y <= list.y + list.height),
+    `the result list covers the canvas centre: ${JSON.stringify({ centre, list })}`,
+  );
+  const tag = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
+    centre,
+  );
+  check(tag === "CANVAS", `the element at the canvas centre is ${tag}, not the canvas`);
+  await byId(page, "viewport-search-clear").click();
+  ok("after a jump at 1280x720 the result list leaves the canvas centre uncovered");
+}
+
 async function checkSearchBarGeometry(page) {
   await page.setViewportSize({ width: 1280, height: 720 });
   await searchInput(page).fill("q".repeat(200));
@@ -683,7 +737,9 @@ async function visualizerJourney(browser, server) {
   await checkHiddenTierReveal(page);
   await checkResultList(page);
   await checkKeyboard(page);
+  await checkActiveMatchSurvivesReorder(page);
   await checkSearchBarGeometry(page);
+  await checkJumpTargetNotCovered(page);
   await checkLongModuleList(page);
   await checkNullFieldBundle(page);
 
