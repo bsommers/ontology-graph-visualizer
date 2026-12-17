@@ -47,6 +47,9 @@ created: "2026-12-15"
 | 08-03-01 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ✅ green |
 | 08-03-02 | 03 | 3 | TEST-01 | browser e2e | `pnpm run build && pnpm run smoke:webgl` | ✅ green |
 | 08-03-03 | 03 | 3 | TEST-01 | full+browser | `bash scripts/verify.sh --browser` | ✅ green |
+| 08-04-01 | 04 | 1 | UX-01 | unit+integration | `bash scripts/verify.sh --only lint unit:search-filter integration:stack-load-search` | ✅ green |
+| 08-04-02 | 04 | 1 | UX-01 | security+integration | `bash scripts/verify.sh --only lint security:stack-load-shapes security:ingest-bounds unit:stack-composer unit:saas-devops-stack unit:turtle-roundtrip integration:ingest-pipeline integration:stack-load-search unit:search-filter` | ✅ green |
+| 08-04-03 | 04 | 1 | UX-01 | full+browser | `bash scripts/verify.sh && bash scripts/verify.sh --browser` | ✅ green |
 
 | gap | - | - | UX-01 (row click, Jump, Enter, arrows call the jump with the right target) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
 | gap | - | - | DATA-02 (move buttons reorder their own tier; Undo/Redo) | integration | `bash scripts/verify.sh --only integration:search-reorder-wiring` | ✅ green |
@@ -87,4 +90,4 @@ Threat mitigations are listed in each plan's `<threat_model>`.
 
 ## Known Defects (from 08-REVIEW.md, no tests added)
 
-CR-01 (non-string field in a loaded bundle crashes search), WR-01 to WR-05, IN-01 to IN-06 remain open. Passing status does not cover them.
+WR-01 to WR-05 and IN-01 to IN-06 remain open (CR-01 was fixed by plan 08-04). Passing status does not cover them.

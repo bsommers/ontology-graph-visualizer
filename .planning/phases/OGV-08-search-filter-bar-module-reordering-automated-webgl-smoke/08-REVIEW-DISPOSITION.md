@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "A `null` or non-string field in a loaded stack bundle crashes the app on the first search"
   - id: WR-01
     severity: warning
@@ -51,7 +51,7 @@ findings:
     severity: info
     disposition: open
     title: "Minor text and lint scope"
-open: 12
+open: 11
 total: 12
 recorded: 2026-12-16T20:44:46.033Z
 ---
@@ -60,7 +60,7 @@ recorded: 2026-12-16T20:44:46.033Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
+| CR-01 | critical | fixed | plan 08-04 |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
 | WR-03 | warning | open | - |

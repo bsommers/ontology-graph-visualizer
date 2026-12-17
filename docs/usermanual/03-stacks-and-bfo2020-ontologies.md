@@ -30,6 +30,8 @@ Open the **`Stack & KGs`** tab in the left sidebar (`StackManagerPanel`):
 - Expand **`Advanced: Tier 1 Upper Foundation`** to swap between `bfo-core`, `dolce-lite`, and `bfo-2020`.
 - Ready-to-load `.stack.json` and `.ttl` files can be generated into `raw_inputs/` (see `raw_inputs/README.md`).
 
+**Loading rules for `.stack.json` files:** every node, edge and cross-layer link is checked when the file loads. A `null` in an optional field (for example a node `uri` or an edge `label`) is treated as if the field were missing. Any other wrong type, such as a numeric `uri`, a node without a `label`, or an entry that is not an object, is refused and the alert banner names the module, the list and the position (for example `nodes[0]` in module `t1`); nothing is partly loaded. Scene IR JSON is stricter and still rejects `null`.
+
 ## Reordering Modules
 
 Every Tier 2, Tier 3 and Tier 4 module row in **`Stack & KGs`** has **`↑`** and **`↓`** buttons. They are disabled on the first and last row of a tier. Tier 1 holds a single foundation and is not reordered.

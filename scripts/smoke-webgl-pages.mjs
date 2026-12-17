@@ -550,6 +550,85 @@ async function checkLongModuleList(page) {
   ok("long names truncate and the move buttons of long lists stay inside the sidebar and clickable");
 }
 
+/** Minimal stack-1.0.0 bundle; `mutate` edits the parsed object before it is serialised. */
+function minimalStackBundle(mutate) {
+  const bundle = {
+    schemaVersion: "stack-1.0.0",
+    stack: {
+      id: "smoke-null-fields",
+      title: "Smoke null fields",
+      tier1Foundation: {
+        id: "t1",
+        name: "T1",
+        tier: 1,
+        graphs: [{ id: "g1", label: "G1", tier: 1 }],
+        nodes: [
+          { id: "n1", label: "One", tier: 1, graphId: "g1" },
+          { id: "n2", label: "Two", tier: 1, graphId: "g1" },
+        ],
+        edges: [{ id: "e1", source: "n1", target: "n2", predicate: "ex:rel" }],
+      },
+      tier2Middle: [],
+      tier3Domains: [],
+      tier4Graphs: [],
+      crossLayerLinks: [],
+    },
+  };
+  mutate(bundle.stack);
+  return Buffer.from(JSON.stringify(bundle), "utf8");
+}
+
+const nodeCount = async (page) =>
+  Number(await byId(page, "ontology-viewport").getAttribute("data-node-count"));
+
+async function uploadStack(page, name, buffer) {
+  await page
+    .getByLabel("Load Stack", { exact: true })
+    .setInputFiles({ name, mimeType: "application/json", buffer });
+}
+
+/** Last check of the journey: it replaces the loaded stack (CR-01). */
+async function checkNullFieldBundle(page) {
+  const before = await nodeCount(page);
+  await uploadStack(
+    page,
+    "numeric-uri.json",
+    minimalStackBundle((stack) => {
+      stack.tier1Foundation.nodes[0].uri = 42;
+    }),
+  );
+  const banner = byId(page, "visualizer-alert-banner");
+  await banner.waitFor({ state: "visible" });
+  const text = await banner.innerText();
+  check(
+    text.includes("Invalid node") && text.includes("t1"),
+    `refusal banner does not name the node and module: ${text}`,
+  );
+  check((await nodeCount(page)) === before, "a refused bundle changed the loaded stack");
+  ok("a bundle with a numeric uri is refused with the alert banner and loads nothing");
+
+  await uploadStack(
+    page,
+    "null-fields.json",
+    minimalStackBundle((stack) => {
+      stack.tier1Foundation.nodes[0].uri = null;
+      stack.tier1Foundation.edges[0].label = null;
+    }),
+  );
+  await waitFor(async () => (await nodeCount(page)) === 2, "null-field bundle did not load");
+  await waitFor(async () => (await banner.count()) === 0, "alert banner stayed after a good load");
+  await searchInput(page).fill("zzz-no-such-entity");
+  await byId(page, "viewport-search-empty").waitFor({ state: "visible" });
+  check((await viewportCanvas(page).count()) === 1, "canvas disappeared on a null-field search");
+  await searchInput(page).fill("n1");
+  check(
+    (await byId(page, "viewport-search-result").first().getAttribute("data-node-id")) === "n1",
+    "first result for n1 is not node n1",
+  );
+  await byId(page, "viewport-search-clear").click();
+  ok("a bundle with null optional fields loads and survives a non-matching search");
+}
+
 async function visualizerJourney(browser, server) {
   const { context, page } = await openPage(browser, problems);
   await page.goto(server.url, { waitUntil: "networkidle" });
@@ -566,6 +645,7 @@ async function visualizerJourney(browser, server) {
   await checkKeyboard(page);
   await checkSearchBarGeometry(page);
   await checkLongModuleList(page);
+  await checkNullFieldBundle(page);
 
   await assertLiveCanvas(page);
   ok("alert banner is still absent after the journey");
