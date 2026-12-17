@@ -5,17 +5,17 @@ milestone_name: Platform & UX Expansion (Planned)
 current_phase: 08
 current_phase_name: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
 status: verifying
-stopped_at: Completed 08-04-PLAN.md
-last_updated: "2026-12-17T01:55:40.661Z"
+stopped_at: Completed 08-05-PLAN.md
+last_updated: "2026-12-17T02:03:25.930Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 08 execution started
-state_head: 521be23a6d6d740857ff19142f7772c75d350161
+state_head: da760142400985fe0d1525a5cc733925c594560e
 progress:
   total_phases: 1
   completed_phases: 7
   total_plans: 5
-  completed_plans: 4
-  percent: 80
+  completed_plans: 5
+  percent: 100
 ---
 
 # Project State
@@ -34,7 +34,7 @@ Plan: 3 of 3
 Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 08 execution started
 
-Progress: [████████░░] 80%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -51,6 +51,7 @@ Progress: [████████░░] 80%
 | Phase 08 P02 | 3min | 3 tasks | 10 files |
 | Phase 08 P03 | 5min | 3 tasks | 8 files |
 | Phase 08 P04 | 25min | 3 tasks | 11 files |
+| Phase 08 P05 | 25min | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,7 @@ Progress: [████████░░] 80%
 - [Phase 08]: The browser smoke is opt-in (verify.sh --browser); default and --quick runs stay Node-only
 - [Phase 08]: Playwright and Chromium come from existing installs; the smoke fails rather than download or skip
 - [Phase 08]: 08-04: only null in an optional stack-1.0.0 field is treated as absent; all other wrong types are refused at load; search matches runtime strings only
+- [Phase 08]: 08-05: active search match stored as kind:id key; stale predicate filter reset in applyStackUpdate; non-empty PLAYWRIGHT_MODULE_PATH must load with no fallback
 
 ### Pending Todos
 
@@ -77,6 +79,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-17T01:55:40.643Z
-Stopped at: Completed 08-04-PLAN.md
+Last session: 2026-12-17T02:03:25.911Z
+Stopped at: Completed 08-05-PLAN.md
 Resume file: None

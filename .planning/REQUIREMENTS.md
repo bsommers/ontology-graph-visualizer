@@ -28,7 +28,7 @@
 
 - [x] **UX-01**: Live node/edge search and tier/predicate filter bar in the viewport header with focus jump
 - [ ] **DATA-02**: Subgraph/module ordering controls in `StackManagerPanel`
-- [ ] **TEST-01**: Repeatable Playwright headless WebGL E2E smoke test script integrated with `scripts/`
+- [x] **TEST-01**: Repeatable Playwright headless WebGL E2E smoke test script integrated with `scripts/`
 
 ## v2+ Deferred Requirements
 
@@ -58,7 +58,7 @@
 | DOCS-01 | Phase 7 | Complete |
 | UX-01 | Phase 8 | Complete |
 | DATA-02 | Phase 8 | Gaps Found |
-| TEST-01 | Phase 8 | Gaps Found |
+| TEST-01 | Phase 8 | Complete |
 
 **Coverage:**
 - v1.0 / v1.1 requirements: 8 total (8 complete, 0 unmapped ✓)
