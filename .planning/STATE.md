@@ -2,19 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: Platform & UX Expansion (Planned)
-current_phase: 08
-current_phase_name: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
-status: "Phase 8 shipped — PR #6"
+status: Awaiting next milestone
 stopped_at: Completed 08-05-PLAN.md
-last_updated: "2026-12-19T03:04:38.004Z"
+last_updated: "2026-12-19T04:53:07.298Z"
 last_activity: 2026-12-18
-state_head: b6115d9c1ab57f29357b8ebdd38084f95487961c
+last_activity_desc: Milestone v1.2 completed and archived
+state_head: df4170c64f07fe3044f12ce0b290e6342c0d044d
 progress:
   total_phases: 1
   completed_phases: 7
   total_plans: 5
   completed_plans: 5
   percent: 100
+current_phase: 08
+current_phase_name: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
 ---
 
 # Project State
@@ -28,12 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-13)
 
 ## Current Position
 
-Phase: 08 (Search/Filter Bar, Module Reordering & Automated WebGL Smoke) — EXECUTING
-Plan: 3 of 3
-Status: Phase 8 shipped — PR #6
-Last activity: 2026-12-18
-
-Progress: [██████████] 100%
+Phase: Milestone v1.2 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-18 — Milestone v1.2 completed and archived
 
 ## Performance Metrics
 
@@ -81,3 +80,13 @@ None yet.
 Last session: 2026-12-17T02:03:25.911Z
 Stopped at: Completed 08-05-PLAN.md
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone
+
+## Deferred Items
+
+| Category | Item | Status | Date | Milestone |
+|----------|------|--------|------|-----------|
+| deferred_items | OGV-08/deferred-items.md: sample document id mismatch (`hospitality-it-sec-4tier` vs `hospitality-it-security-4tier`); search includes nodes of hidden graphs | acknowledged | 2026-12-18 | v1.2 |

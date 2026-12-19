@@ -19,12 +19,13 @@ Project all four ontological abstraction tiers in deterministic, inspectable 3D 
 - ✓ **UI-01**: React + `lumagrid` shell, Node Inspector, Tier Analytics, Stack & KGs manager, and Interactive Editor (`editorCommands`, 100-step `editorHistory`, Click-to-Link, Source tab) — v1.0 / v1.1
 - ✓ **DATA-01**: Built-in Hospitality IoT/Security default stack and BFO 2020 SaaS Cloud/DevSecOps/AI stack (`15` graphs, `127` nodes, `218` edges) — v1.1
 - ✓ **DOCS-01**: GitHub Pages neon-grid showcase (`docs/index.html`), offline `esbuild` Markdown viewer (`site-src/md-viewer.ts`), 7-chapter User Manual, and neon-grid SVG examples — v1.1
+- ✓ **UX-01**: Viewport node/edge search with tier and predicate filters, match cycling, and camera focus jump; stack bundles with null optional fields load and search safely — v1.2
+- ✓ **DATA-02**: Tier 2–4 module reordering in `StackManagerPanel` with deterministic plate layout and Undo/Redo — v1.2
+- ✓ **TEST-01**: Repeatable headless Chromium WebGL + Pages smoke (`scripts/verify.sh --browser`, 29 checks) — v1.2
 
 ### Active
 
-- [ ] **UX-01**: Viewport node/edge search and filter bar with camera focus jump (`v1.2`)
-- [ ] **DATA-02**: Subgraph/module drag-or-button reordering in `StackManagerPanel` (`v1.2`)
-- [ ] **TEST-01**: Automated Playwright headless WebGL E2E smoke script integrated into `tests/system/` or `scripts/` (`v1.2`)
+(None yet — define with `/gsd-new-milestone`. Known follow-ups: IN-01..06 review items, validation of graph `graphs` descriptors, sample document id mismatch `hospitality-it-sec-4tier`.)
 
 ### Out of Scope
 
@@ -34,7 +35,7 @@ Project all four ontological abstraction tiers in deterministic, inspectable 3D 
 
 ## Context
 
-- Shipped v1.0 MVP and v1.1 interactive editor, soft-cloud shaders, Vite chunk splitting (`three-core`, `three-engine`, `vendor-react`), BFO 2020 SaaS/DevSecOps stack, User Manual, and GitHub Pages showcase on `main`.
+- Shipped v1.0 MVP, v1.1, and v1.2 (search/filter bar, module reordering, automated WebGL smoke). v1.0 MVP and v1.1 interactive editor, soft-cloud shaders, Vite chunk splitting (`three-core`, `three-engine`, `vendor-react`), BFO 2020 SaaS/DevSecOps stack, User Manual, and GitHub Pages showcase on `main`.
 - All 23 verification stages in `scripts/verify.sh` across 8 test tiers (`smoke`, `unit`, `integration`, `system`, `perf`, `stress`, `torture`, `security`) + `lint` pass cleanly.
 - Deferred optional dependencies per ADRs: `reagraph`, `@tanstack/react-router`, `@tanstack/react-query`, `@codemirror/*`, and `n3`.
 
@@ -57,4 +58,4 @@ Project all four ontological abstraction tiers in deterministic, inspectable 3D 
 | Offline `esbuild` `md-viewer.ts` + Vite Rolldown chunking | Zero runtime CDN for GitHub Pages and zero `>500 kB` Vite chunk warnings | ✓ Good |
 
 ---
-*Last updated: 2026-12-13 after GSD onboarding (`map-codebase` + `ingest-docs`)*
+*Last updated: 2026-12-18 after v1.2 milestone*

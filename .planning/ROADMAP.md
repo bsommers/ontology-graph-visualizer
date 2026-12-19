@@ -4,7 +4,7 @@
 
 - ✅ **v1.0 MVP** — Phases 1–4 (shipped 2026-11-25)
 - ✅ **v1.1 Editor, BFO 2020 SaaS Stack & GitHub Pages** — Phases 5–7 (shipped 2026-12-14)
-- 📋 **v1.2 Platform & UX Expansion** — Phase 8 (planned)
+- ✅ **v1.2 Platform & UX Expansion** — Phase 8 (shipped 2026-12-18)
 
 ## Phases
 
@@ -60,35 +60,18 @@
 
 </details>
 
-### 📋 v1.2 Platform & UX Expansion (Planned)
+<details>
+<summary>✅ v1.2 Platform & UX Expansion (Phase 8) — SHIPPED 2026-12-18</summary>
 
-**Milestone Goal:** Add viewport search/filtering, module ordering controls, and repeatable headless WebGL E2E checks.
+### Phase 8: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
 
-#### Phase 8: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
-
-**Goal**: Enable fast node/edge discovery in large stacks (127+ nodes), explicit subgraph/module ordering, and automated headless Chromium WebGL E2E checks.
-**Depends on**: Phase 7
+**Goal**: Fast node/edge discovery in large stacks, explicit module ordering, and automated headless Chromium WebGL E2E checks.
 **Requirements**: UX-01, DATA-02, TEST-01
-**Success Criteria** (what must be TRUE):
-  1. User can search nodes/edges by label, ID, or tier in the viewport and jump camera focus directly to matches.
-  2. User can reorder Tier 2–4 modules/subgraphs in `StackManagerPanel` with deterministic layout updates and Undo/Redo support.
-  3. A repeatable Playwright WebGL + Pages smoke script verifies both `dist/` and `docs/` with 0 console/page errors.
+**Plans**: 5/5 complete (3 plans plus 2 gap-closure plans) — PR `#6`
 
-**Plans:** 5/5 plans executed in 3 waves (sequential: plans 01 and 02 share files; 03 verifies both in a browser), plus 2 gap-closure plans from 08-VERIFICATION.md
+Full details: `.planning/milestones/v1.2-ROADMAP.md`
 
-Plans:
-**Wave 1**
-- [x] 08-01-PLAN.md — Viewport search/filter bar & focus jump (wave 1, UX-01)
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 08-02-PLAN.md — StackManagerPanel module reordering & undo integration (wave 2, DATA-02)
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 08-03-PLAN.md — Automated Playwright WebGL & Pages fidelity smoke target (wave 3, TEST-01)
-
-**Gap closure** *(from 08-VERIFICATION.md and 08-REVIEW.md; run with `--gaps-only`)*
-- [x] 08-04-PLAN.md — Stack-load shape validation and string-only search guard, CR-01 and I1 (gap wave 1, UX-01)
-- [x] 08-05-PLAN.md — Jump clearance, active-match identity, predicate reset, smoke jump proof and fail-loud module override, WR-01 to WR-05 (gap wave 2, depends on 08-04, UX-01, TEST-01)
+</details>
 
 ## Progress
 
@@ -101,4 +84,4 @@ Plans:
 | 5. Interactive Editor & XZ Dragging | v1.1 | 3/3 | Complete | 2026-11-30 |
 | 6. Shaders, Chunking & BFO 2020 Stack | v1.1 | 3/3 | Complete | 2026-12-13 |
 | 7. GitHub Pages, Viewer & User Manual | v1.1 | 1/1 | Complete | 2026-12-14 |
-| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 5/5 | In Progress | - |
+| 8. Search/Filter, Reorder & WebGL Smoke | v1.2 | 5/5 | Complete | 2026-12-18 |
