@@ -1,26 +1,26 @@
 ---
-status: Phase 8 plans 08-01..03 executed; phase verification pending
-next: /gsd-verify-work 8
+status: Phase 8 gap closure executed and re-verified (passed, 31/31); manual UAT not started
+next: manual UAT of search jump, results list and module reorder in a browser (/gsd-verify-work 8), then ship/transition
 ---
 
-# Checkpoint — Ontology Graph Visualizer — 2026-12-16
+# Checkpoint — Ontology Graph Visualizer — 2026-12-18
 
-**Branch:** `gsd/phase-08-search-reorder-smoke` (local, not pushed). `main` is at `18f1755`.
+**Branch:** `gsd/phase-08-search-reorder-smoke` (local, not pushed), HEAD `65b22fe`. `main` is at `18f1755`.
 
 ## Done
-- Phase 8 (`v1.2`) research, UI-SPEC, pattern map, validation map and plans `08-01..03` in `.planning/phases/OGV-08-*/`.
-- Plan 08-01 (UX-01 search and filter bar): commits `879f3d5..e5a22d2`. See `08-01-SUMMARY.md`.
-- Plan 08-02 (DATA-02 module reordering): commits `2e6f190..751605e`. See `08-02-SUMMARY.md`.
-- Plan 08-03 (TEST-01 browser smoke): `pnpm run smoke:webgl` and `scripts/verify.sh --browser`; user manual chapters 02, 03 and 06. See `08-03-SUMMARY.md`.
+- Plans 08-01..03 executed earlier. Gap-closure plans 08-04 (CR-01, I1) and 08-05 (WR-01..05) written (`9b28125`), plan-checked (PASS), executed in worktrees and fast-forwarded onto the branch (`fa34b91`, `a465cea`).
+- Re-verification committed in `65b22fe`: `08-VERIFICATION.md` status passed, 31/31.
+- Gates on the merged branch: `bash scripts/verify.sh` PASS 30/30, `--browser` PASS 31/31.
 
-## Evidence
-- `bash scripts/verify.sh --browser` PASS (`SMOKE PASS 23 checks`); `bash scripts/verify.sh` PASS 24/24.
+## Open (non-blocking)
+- IN-01..06, including W6/IN-04 (keyboard focus lost at the list boundary).
+- Graph `graphs` descriptors are not validated (a null `label` there stays open).
+- The results-list docking (WR-01) is untested below about 900px window width.
 
-## Open
-- The smoke uses SwiftShader, not real GPU drivers, and compares screenshots instead of judging colours.
-- Not exercised in a browser: predicate filter, Cmd+K, Redo, stack save/load, gravity and force layouts, light and neon themes.
-- Honoring declared module order changes how some existing stacks look (Hospitality Tier 4, SaaS Tier 3).
-- Deferred items, including the `createInitialVisualizerState` sample-id mismatch, are in the phase `deferred-items.md`.
+## Housekeeping
+- Leftover worktrees under `.claude/worktrees/` (branches `worktree-agent-*`), and `.claude/` is untracked. Not removed.
+- Untracked and not mine to delete: `.planning/milestone.lock`, `.planning/state.json`, `.planning/ui-reviews/`.
 
 ## Next
-1. Phase 8 verification (`/gsd-verify-work 8`).
+1. Manual UAT in a browser (the user tries each feature); `/gsd-verify-work 8`.
+2. Then ship or transition the phase.
