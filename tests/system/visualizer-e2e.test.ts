@@ -13,6 +13,10 @@ import {
   type OntologyTier,
 } from "../../src/model/ontologyGraph";
 import {
+  DEFAULT_SEARCH_FILTER,
+  filterSceneEntities,
+} from "../../src/model/searchFilter";
+import {
   CameraController,
   isPointerClick,
   type Vec3,
@@ -499,5 +503,106 @@ describe("TC-17: End-to-end 4-tier ontology visualizer user journey", () => {
     renderer.dispose();
     expect(renderer.getMetrics().activeGeometries).toBe(0);
     expect(renderer.getMetrics().activeMaterials).toBe(0);
+  });
+});
+
+describe("UX-01 search highlight and focus jump", () => {
+  it("dims non-matching nodes, restores them on clear, and focuses the matched node", () => {
+    const harness = createMockBackendHarness();
+    const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+    expect(renderer.mount({ container: createMockContainer(800, 600) })).toBe(true);
+
+    let state = createInitialVisualizerState(buildHospitalitySampleDocument());
+    state = visualizerReducer(state, { type: "SET_SEARCH_QUERY", query: "Room 204" });
+    const layout = computeSceneLayout(state.document, { orientation: state.orientation });
+    renderer.setDocument(state.document, layout);
+
+    const result = filterSceneEntities(state.document, {
+      ...DEFAULT_SEARCH_FILTER,
+      query: state.searchQuery,
+    });
+    expect(result.highlightNodeIds).toContain("Room_204");
+    expect(result.highlightNodeIds.length).toBeLessThan(state.document.nodes.length);
+
+    const readColours = (): string[] => {
+      const colours: string[] = [];
+      const colour = new THREE.Color();
+      harness.getLastScene()?.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) {
+          for (let i = 0; i < obj.count; i += 1) {
+            obj.getColorAt(i, colour);
+            colours.push(colour.getHexString());
+          }
+        }
+      });
+      return colours;
+    };
+
+    const baseColours = readColours();
+    expect(baseColours).toHaveLength(state.document.nodes.length);
+    const countUnchanged = () =>
+      readColours().filter((hex, i) => hex === baseColours[i]).length;
+
+    const select = (nodes: readonly string[] | null, edges: readonly string[] | null) => {
+      renderer.setSelection({
+        selectedNodeId: null,
+        hoveredNodeId: null,
+        visibleTiers: state.visibleTiers,
+        visibleGraphIds: state.visibleGraphIds,
+        orientation: state.orientation,
+        highlightedNodeIds: nodes,
+        highlightedEdgeIds: edges,
+      });
+    };
+
+    select(result.highlightNodeIds, result.highlightEdgeIds);
+    expect(countUnchanged()).toBe(result.highlightNodeIds.length);
+
+    select([], []);
+    expect(countUnchanged()).toBe(0);
+
+    select(null, null);
+    expect(countUnchanged()).toBe(state.document.nodes.length);
+
+    expect(renderer.focusNode("Room_204")).toBe(true);
+    expect(renderer.getCameraController().getPose().target).toEqual(
+      layout.nodes["Room_204"]?.position,
+    );
+
+    const shellHtml = renderToStaticMarkup(
+      createElement(VisualizerShell, { initialDocument: state.document }),
+    );
+    expect(shellHtml).toContain('data-testid="viewport-search-input"');
+
+    renderer.dispose();
+  });
+});
+
+describe("DATA-02 module reorder", () => {
+  it("moves a Tier 4 KG down, rearranges the plate, and restores on Undo/Redo", () => {
+    const initial = createInitialVisualizerState(buildHospitalitySampleDocument());
+    const nodePositions = (doc: typeof initial.document) => computeSceneLayout(doc).nodes;
+    const hotelNode = initial.document.nodes.find((n) => n.graphId === "hotel-ops")!;
+    const before = nodePositions(initial.document);
+
+    const moved = visualizerReducer(initial, {
+      type: "REORDER_MODULE",
+      tier: 4,
+      moduleId: "hotel-ops",
+      direction: "down",
+    });
+    expect(moved.stack.tier4Graphs.map((m) => m.id)).toEqual([
+      "smart-building-iot",
+      "hotel-ops",
+      "security-network",
+    ]);
+    const after = nodePositions(moved.document);
+    expect(after[hotelNode.id]?.position).not.toEqual(before[hotelNode.id]?.position);
+
+    const undone = visualizerReducer(moved, { type: "UNDO" });
+    expect(nodePositions(undone.document)).toEqual(before);
+
+    const redone = visualizerReducer(undone, { type: "REDO" });
+    expect(nodePositions(redone.document)).toEqual(after);
   });
 });

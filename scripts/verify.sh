@@ -6,6 +6,7 @@
 #   scripts/verify.sh --only s1 [s2...]      cherry-pick specific stages (see --list)
 #   scripts/verify.sh --match PATTERN        cherry-pick test case/function name pattern (combine with --only or --tier)
 #   scripts/verify.sh --failed               re-run only stages that failed last run
+#   scripts/verify.sh --browser              build, then headless WebGL + Pages smoke (not part of full/--quick)
 #   scripts/verify.sh --list                 list stage<TAB>tier inventory
 #   scripts/verify.sh --status               print last one-line result (no run)
 #   scripts/verify.sh --report               print markdown report from last run
@@ -66,6 +67,10 @@ run_stage() {
   local s="$1" m="${2:-}"
   if [ "$s" = "lint" ]; then
     pnpm run typecheck && pnpm run lint
+    return $?
+  fi
+  if [ "$s" = "browser:webgl-pages" ]; then
+    pnpm run build && pnpm run smoke:webgl
     return $?
   fi
 
@@ -137,15 +142,16 @@ match_pat=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick)  mode=tier; tiers_csv="lint,smoke,unit"; shift ;;
-    --tier)   [ $# -ge 2 ] || { sed -n '2,18p' "$0"; exit 2; }; mode=tier; tiers_csv="$2"; shift 2 ;;
+    --tier)   [ $# -ge 2 ] || { sed -n '2,19p' "$0"; exit 2; }; mode=tier; tiers_csv="$2"; shift 2 ;;
     --failed) mode=failed; shift ;;
+    --browser) mode=only; stages=(browser:webgl-pages); shift ;;
     --list)   all_stages; exit 0 ;;
     --status) line; exit 0 ;;
     --report) [ -f "$OUT/report.md" ] && cat "$OUT/report.md" || line; exit 0 ;;
-    --match)  [ $# -ge 2 ] || { sed -n '2,18p' "$0"; exit 2; }; match_pat="$2"; shift 2 ;;
+    --match)  [ $# -ge 2 ] || { sed -n '2,19p' "$0"; exit 2; }; match_pat="$2"; shift 2 ;;
     --only)   mode=only; shift
               while [ $# -gt 0 ] && [[ "$1" != --* ]]; do stages+=("$1"); shift; done ;;
-    *)        sed -n '2,18p' "$0"; exit 2 ;;
+    *)        sed -n '2,19p' "$0"; exit 2 ;;
   esac
 done
 
@@ -163,7 +169,7 @@ esac
 
 new=$(mktemp)
 for s in "${stages[@]}"; do
-  if [ "$s" != "lint" ] && ! stage_target "$s" >/dev/null 2>&1; then
+  if [ "$s" != "lint" ] && [ "$s" != "browser:webgl-pages" ] && ! stage_target "$s" >/dev/null 2>&1; then
     echo "unknown stage: $s (try --list)"
     rm -f "$new"
     exit 2
@@ -181,7 +187,7 @@ for s in "${stages[@]}"; do
   fi
   echo "$st" >"$d/status"
   if [ "$st" = FAIL ]; then
-    { grep -E '(error TS|error:|FAIL |AssertionError|Expected|Received|ELIFECYCLE|warning)' "$d/log" || tail -n 25 "$d/log"; } \
+    { grep -A20 '^SMOKE FAIL' "$d/log" || grep -E '(error TS|error:|FAIL |AssertionError|Expected|Received|ELIFECYCLE|warning)' "$d/log" || tail -n 25 "$d/log"; } \
       | awk '!seen[$0]++' | head -40 >"$d/fail.txt"
   fi
   printf '%s\t%s\t%s\t%s\n' "$s" "$tr" "$st" $((SECONDS - t0)) >>"$new"

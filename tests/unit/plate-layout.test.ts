@@ -551,3 +551,71 @@ describe("plateTreeLayout", () => {
     });
   });
 });
+
+describe("DATA-02 declared subgraph order", () => {
+  const graph = (id: string): SubgraphDescriptor => ({ id, label: id, tier: 4 });
+  const nodesFor = (graphId: string, count: number): OntologyNode[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${graphId}-n${i}`,
+      label: `${graphId} ${i}`,
+      tier: 4 as const,
+      graphId,
+      kind: "instance" as const,
+    }));
+  const buildDoc = (
+    declared: readonly string[],
+    sizes: Readonly<Record<string, number>>,
+  ): OntologySceneDocument => ({
+    schemaVersion: "1.0.0",
+    id: "order-test",
+    title: "Order Test",
+    graphs: declared.map(graph),
+    nodes: Object.entries(sizes).flatMap(([id, count]) => nodesFor(id, count)),
+    edges: [],
+  });
+  const centres = (
+    doc: OntologySceneDocument,
+    layoutMode: "grid" | "force" | "gravity",
+  ) =>
+    Object.fromEntries(
+      computeSceneLayout(doc, { layoutMode }).subgraphs.map((sg) => [sg.graphId, sg.center]),
+    );
+  const equal = { alpha: 4, beta: 4 };
+
+  it("swaps grid region centres with the declared order", () => {
+    const forward = centres(buildDoc(["alpha", "beta"], equal), "grid");
+    const reversed = centres(buildDoc(["beta", "alpha"], equal), "grid");
+    expect(reversed.alpha).toEqual(forward.beta);
+    expect(reversed.beta).toEqual(forward.alpha);
+  });
+
+  it("follows declared order in force mode, deterministically", () => {
+    const forward = centres(buildDoc(["alpha", "beta"], equal), "force");
+    const reversed = centres(buildDoc(["beta", "alpha"], equal), "force");
+    expect(reversed).not.toEqual(forward);
+    expect(centres(buildDoc(["alpha", "beta"], equal), "force")).toEqual(forward);
+  });
+
+  it("breaks equal-mass gravity ties by declared order", () => {
+    const forward = centres(buildDoc(["alpha", "beta"], equal), "gravity");
+    const reversed = centres(buildDoc(["beta", "alpha"], equal), "gravity");
+    expect(JSON.stringify(reversed.alpha)).not.toBe(JSON.stringify(forward.alpha));
+  });
+
+  it("keeps a heavier gravity subgraph anchored in either order", () => {
+    const sizes = { alpha: 2, beta: 9 };
+    const forward = centres(buildDoc(["alpha", "beta"], sizes), "gravity");
+    const reversed = centres(buildDoc(["beta", "alpha"], sizes), "gravity");
+    expect(reversed.beta).toEqual(forward.beta);
+  });
+
+  it("places undeclared graph ids after declared ones, alphabetically", () => {
+    const doc = buildDoc(["zulu", "mike"], { yankee: 1, mike: 1, bravo: 1, zulu: 1 });
+    expect(computeSceneLayout(doc).plates[4].graphIds).toEqual([
+      "zulu",
+      "mike",
+      "bravo",
+      "yankee",
+    ]);
+  });
+});

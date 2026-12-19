@@ -32,6 +32,7 @@ import {
   createKnowledgeGraph,
   extractStackFromDocument,
   removeTierModule,
+  reorderTierModule,
   swapFoundationModule,
   type AddKnowledgeGraphNodeInput,
   type CreateKnowledgeGraphInput,
@@ -40,6 +41,7 @@ import {
   type OntologyLayerModule,
   type OntologyStackState,
 } from "../model/stackComposer";
+import { extractDistinctPredicates } from "../model/searchFilter";
 import type { CameraController, CameraPreset } from "../scene/cameraContract";
 import type { BackdropMode } from "../scene/rendererAdapter";
 
@@ -86,6 +88,9 @@ export interface VisualizerState {
   readonly reducedMotion: boolean;
   readonly errorMessage: string | null;
   readonly contextLost: boolean;
+  readonly searchQuery: string;
+  readonly searchTierFilter: OntologyTier | "all";
+  readonly searchPredicateFilter: string;
 }
 
 export type VisualizerAction =
@@ -130,6 +135,12 @@ export type VisualizerAction =
       readonly externalLinks?: readonly OntologyEdge[];
     }
   | { readonly type: "REMOVE_MODULE"; readonly tier: 2 | 3 | 4; readonly moduleId: string }
+  | {
+      readonly type: "REORDER_MODULE";
+      readonly tier: 2 | 3 | 4;
+      readonly moduleId: string;
+      readonly direction: "up" | "down";
+    }
   | { readonly type: "CREATE_KG"; readonly input: CreateKnowledgeGraphInput }
   | { readonly type: "ADD_KG_NODE"; readonly input: AddKnowledgeGraphNodeInput }
   | { readonly type: "LINK_NODES"; readonly input: LinkStackNodesInput }
@@ -185,6 +196,10 @@ export type VisualizerAction =
   | { readonly type: "SET_ERROR"; readonly message: string | null }
   | { readonly type: "SET_CONTEXT_LOST"; readonly contextLost: boolean }
   | { readonly type: "SET_CAMERA_PRESET"; readonly preset: CameraPreset }
+  | { readonly type: "SET_SEARCH_QUERY"; readonly query: string }
+  | { readonly type: "SET_SEARCH_TIER_FILTER"; readonly tier: OntologyTier | "all" }
+  | { readonly type: "SET_SEARCH_PREDICATE_FILTER"; readonly predicate: string }
+  | { readonly type: "CLEAR_SEARCH_FILTERS" }
   | { readonly type: "RESET_VIEW" };
 
 export interface VisualizerKeyEvent {
@@ -206,6 +221,15 @@ const DEFAULT_VISIBLE_TIERS: Readonly<Record<OntologyTier, boolean>> = {
   2: true,
   3: true,
   4: true,
+};
+
+const CLEARED_SEARCH: Pick<
+  VisualizerState,
+  "searchQuery" | "searchTierFilter" | "searchPredicateFilter"
+> = {
+  searchQuery: "",
+  searchTierFilter: "all",
+  searchPredicateFilter: "all",
 };
 
 const ROTATE_STEP_RAD = 0.12;
@@ -283,6 +307,12 @@ function applyStackUpdate(
     editorMode: nextEditorMode,
     linkOriginNodeId: linkOriginStillExists ? state.linkOriginNodeId : null,
     validationWarnings: collectSceneWarnings(composed.document),
+    // A stored predicate that left the document returns to "all" so Redo cannot revive it.
+    searchPredicateFilter:
+      state.searchPredicateFilter === "all" ||
+      extractDistinctPredicates(composed.document).includes(state.searchPredicateFilter)
+        ? state.searchPredicateFilter
+        : "all",
     editorDraft:
       state.editorDraft && !state.editorDraft.dirty ? null : state.editorDraft,
     selectedNodeId: nextSelectedNodeId,
@@ -333,6 +363,7 @@ export function createInitialVisualizerState(
     reducedMotion,
     errorMessage: null,
     contextLost: false,
+    ...CLEARED_SEARCH,
   };
 }
 
@@ -520,13 +551,17 @@ export function visualizerReducer(
         hoveredNodeId: null,
         visibleGraphIds: "all",
         errorMessage: null,
+        ...CLEARED_SEARCH,
       };
     }
     case "LOAD_STACK":
-      return applyStackUpdate(state, action.stack, {
-        clearSelection: true,
-        label: `Load stack "${action.stack.title}"`,
-      });
+      return {
+        ...applyStackUpdate(state, action.stack, {
+          clearSelection: true,
+          label: `Load stack "${action.stack.title}"`,
+        }),
+        ...CLEARED_SEARCH,
+      };
     case "SWAP_FOUNDATION": {
       let nextStack = swapFoundationModule(state.stack, action.module);
       if (action.bridgeLinks && action.bridgeLinks.length > 0) {
@@ -557,6 +592,34 @@ export function visualizerReducer(
       const nextStack = removeTierModule(state.stack, action.tier, action.moduleId);
       return applyStackUpdate(state, nextStack, {
         label: `Remove Tier ${action.tier} module "${action.moduleId}"`,
+      });
+    }
+    case "REORDER_MODULE": {
+      const res = reorderTierModule(
+        state.stack,
+        action.tier,
+        action.moduleId,
+        action.direction,
+      );
+      if (!res.ok) {
+        return {
+          ...state,
+          errorMessage: `Action failed: ${res.error}. Verify stack validity or click Undo in the toolbar to restore the previous layout.`,
+        };
+      }
+      // Boundary move: keep the state object so no history entry is pushed.
+      if (res.stack === state.stack) {
+        return state;
+      }
+      const modules =
+        action.tier === 2
+          ? state.stack.tier2Middle
+          : action.tier === 3
+            ? state.stack.tier3Domains
+            : state.stack.tier4Graphs;
+      const mod = modules.find((m) => m.id === action.moduleId);
+      return applyStackUpdate(state, res.stack, {
+        label: `Reorder Tier ${action.tier} "${mod?.name || action.moduleId}" ${action.direction}`,
       });
     }
     case "CREATE_KG": {
@@ -838,10 +901,13 @@ export function visualizerReducer(
         editorDraft: null,
       };
     case "RESET_DEFAULT_STACK":
-      return applyStackUpdate(state, buildDefaultOntologyStack(), {
-        clearSelection: true,
-        label: "Reset default stack",
-      });
+      return {
+        ...applyStackUpdate(state, buildDefaultOntologyStack(), {
+          clearSelection: true,
+          label: "Reset default stack",
+        }),
+        ...CLEARED_SEARCH,
+      };
     case "SET_ERROR":
       return {
         ...state,
@@ -857,6 +923,26 @@ export function visualizerReducer(
         ...state,
         cameraPreset: action.preset,
       };
+    case "SET_SEARCH_QUERY":
+      return {
+        ...state,
+        searchQuery: action.query,
+      };
+    case "SET_SEARCH_TIER_FILTER":
+      return {
+        ...state,
+        searchTierFilter: action.tier,
+      };
+    case "SET_SEARCH_PREDICATE_FILTER":
+      return {
+        ...state,
+        searchPredicateFilter: action.predicate,
+      };
+    case "CLEAR_SEARCH_FILTERS":
+      return {
+        ...state,
+        ...CLEARED_SEARCH,
+      };
     case "RESET_VIEW":
       return {
         ...state,
@@ -865,8 +951,18 @@ export function visualizerReducer(
         visibleTiers: { ...DEFAULT_VISIBLE_TIERS },
         visibleGraphIds: "all",
         cameraPreset: "isometric",
+        ...CLEARED_SEARCH,
       };
   }
+}
+
+/** "/" without modifiers, or Ctrl+K / Cmd+K. */
+export function isSearchFocusShortcut(event: VisualizerKeyEvent): boolean {
+  const { key, shiftKey, altKey, ctrlKey, metaKey } = event;
+  if (shiftKey || altKey) {
+    return false;
+  }
+  return ctrlKey || metaKey ? key.toLowerCase() === "k" : key === "/";
 }
 
 /** Maps Section 5.6 keyboard bindings to store actions and camera controller operations. */

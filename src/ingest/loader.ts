@@ -125,7 +125,7 @@ function isValidGraphShape(item: unknown): item is SubgraphDescriptor {
   );
 }
 
-function isValidNodeShape(item: unknown): item is OntologyNode {
+export function isValidNodeShape(item: unknown): item is OntologyNode {
   return (
     isPlainRecord(item) &&
     typeof item.id === "string" &&
@@ -144,7 +144,7 @@ function isValidNodeShape(item: unknown): item is OntologyNode {
   );
 }
 
-function isValidEdgeShape(item: unknown): item is OntologyEdge {
+export function isValidEdgeShape(item: unknown): item is OntologyEdge {
   return (
     isPlainRecord(item) &&
     typeof item.id === "string" &&

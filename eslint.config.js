@@ -35,4 +35,11 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  {
+    // Node runners whose page.evaluate callbacks execute in the browser.
+    files: ["scripts/**/*.{js,mjs}"],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
 );

@@ -1,26 +1,26 @@
 ---
-status: COMPLETE — Onboarded to GSD (.planning/codebase/*, PROJECT.md, REQUIREMENTS.md, ROADMAP.md, STATE.md, onboarding/SUMMARY.md) and merged to main
-next: `bash scripts/verify.sh --quick`
+status: Phase 8 gap closure executed and re-verified (passed, 31/31); manual UAT not started
+next: manual UAT of search jump, results list and module reorder in a browser (/gsd-verify-work 8), then ship/transition
 ---
 
-# Checkpoint — Ontology Graph Visualizer — 2026-12-14
+# Checkpoint — Ontology Graph Visualizer — 2026-12-18
 
-**Status:** COMPLETE — Repository onboarded to GSD (`next_action: ready`, Phase 8 `v1.2` ready to plan), verified (`PASS 23/23`), and merged to `main`  
-**Branch / Sync:** `main` (`bsommers/ontology-graph-visualizer`, public repo + GitHub Pages live on `main` `/docs`)
+**Branch:** `gsd/phase-08-search-reorder-smoke` (local, not pushed), HEAD `65b22fe`. `main` is at `18f1755`.
 
-## Done (with evidence)
-- **PRs #1–#4 merged to `main`:** Soft-cloud GLSL shaders, CLI stack-bundle export + Three.js chunking + diagram refresh, BFO 2020 SaaS/DevSecOps 4-tier stack (`15` graphs, `127` nodes, `218` edges), GitHub Pages showcase + `esbuild` `md-viewer` + 7-chapter User Manual + neon-grid SVG examples.
-- **GSD Onboarding (`chore/gsd-onboard`):**
-  - `.planning/codebase/`: Mapped all 7 documents via 4 parallel `gsd-codebase-mapper` agents (`STACK.md`, `INTEGRATIONS.md`, `ARCHITECTURE.md`, `STRUCTURE.md`, `CONVENTIONS.md`, `TESTING.md`, `CONCERNS.md`; `883` total lines, `SECRETS_FOUND=false`).
-  - `.planning/{PROJECT,REQUIREMENTS,ROADMAP,STATE}.md`, `.planning/config.json`, `.planning/intel/SYNTHESIS.md`, `.planning/INGEST-CONFLICTS.md`, `.planning/onboarding/SUMMARY.md`: Ingested `docs/adr/0001`, `docs/adr/0002`, `docs/SPEC.md`, `rebuild-spec.md`, and `spec/*` (`0` blockers, `0` warnings).
-  - `gsd-tools.cjs init onboard --raw` → `map_readiness: "complete"`, `next_action.kind: "ready"`, `roadmap analyze` → Phase 8 (`v1.2`) ready to plan.
-- **Verification:**
-  - `bash scripts/verify.sh --quick` → `PASS 23/23`
-  - LAN Vite dev server running (`task-552`: `pnpm exec vite --host 0.0.0.0 --port 5173 --force`, `http://192.168.1.245:5173/`).
+## Done
+- Plans 08-01..03 executed earlier. Gap-closure plans 08-04 (CR-01, I1) and 08-05 (WR-01..05) written (`9b28125`), plan-checked (PASS), executed in worktrees and fast-forwarded onto the branch (`fa34b91`, `a465cea`).
+- Re-verification committed in `65b22fe`: `08-VERIFICATION.md` status passed, 31/31.
+- Gates on the merged branch: `bash scripts/verify.sh` PASS 30/30, `--browser` PASS 31/31.
 
-## Working Tree & Background Processes
-- Clean on `main` after PR #5 merge. Active background daemon: `vite --host 0.0.0.0 --port 5173 --force`.
+## Open (non-blocking)
+- IN-01..06, including W6/IN-04 (keyboard focus lost at the list boundary).
+- Graph `graphs` descriptors are not validated (a null `label` there stays open).
+- The results-list docking (WR-01) is untested below about 900px window width.
 
-## Next steps (exact commands, in order)
-1. `bash scripts/verify.sh --quick` (confirm green baseline)
-2. `/gsd-plan-phase 8` or `/gsd-manager` (start `v1.2` Phase 8 when ready)
+## Housekeeping
+- Leftover worktrees under `.claude/worktrees/` (branches `worktree-agent-*`), and `.claude/` is untracked. Not removed.
+- Untracked and not mine to delete: `.planning/milestone.lock`, `.planning/state.json`, `.planning/ui-reviews/`.
+
+## Next
+1. Manual UAT in a browser (the user tries each feature); `/gsd-verify-work 8`.
+2. Then ship or transition the phase.

@@ -67,6 +67,9 @@ export interface SelectionState {
   readonly visibleTiers: Readonly<Record<OntologyTier, boolean>>;
   readonly visibleGraphIds: readonly string[] | "all";
   readonly orientation: TreeOrientation;
+  /** Search mode: when either list is non-null, exactly these IDs stay lit. */
+  readonly highlightedNodeIds?: readonly string[] | null;
+  readonly highlightedEdgeIds?: readonly string[] | null;
 }
 
 const TWO_PI = Math.PI * 2;

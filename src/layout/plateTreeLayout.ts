@@ -277,6 +277,7 @@ function collectBucketsByTier(
     4: new Map(),
   };
 
+  // Maps keep insertion order: declared subgraphs stay in doc.graphs order.
   for (const graph of doc.graphs) {
     const tierMap = byTier[graph.tier];
     if (tierMap && !tierMap.has(graph.id)) {
@@ -289,6 +290,13 @@ function collectBucketsByTier(
       });
     }
   }
+
+  const declaredCount: Record<OntologyTier, number> = {
+    1: byTier[1].size,
+    2: byTier[2].size,
+    3: byTier[3].size,
+    4: byTier[4].size,
+  };
 
   for (const node of doc.nodes) {
     const tierMap = byTier[node.tier];
@@ -317,9 +325,11 @@ function collectBucketsByTier(
   };
 
   for (const tier of TIERS) {
-    const buckets = Array.from(byTier[tier].values()).sort((a, b) =>
-      compareStringId(a.graphId, b.graphId),
-    );
+    const all = Array.from(byTier[tier].values());
+    const undeclared = all
+      .slice(declaredCount[tier])
+      .sort((a, b) => compareStringId(a.graphId, b.graphId));
+    const buckets = [...all.slice(0, declaredCount[tier]), ...undeclared];
     for (const bucket of buckets) {
       bucket.nodes.sort((a, b) => compareStringId(a.id, b.id));
       const count = bucket.nodes.length;
@@ -1049,6 +1059,7 @@ function packTierGravity(
   };
 
   const bucketMass = new Map<string, number>();
+  const declaredIndex = new Map(buckets.map((b, i) => [b.graphId, i]));
   const sortedBuckets = buckets.slice().sort((a, b) => {
     let massA = bucketMass.get(a.graphId);
     if (massA === undefined) {
@@ -1069,7 +1080,7 @@ function packTierGravity(
     if (massB !== massA) {
       return massB - massA;
     }
-    return compareStringId(a.graphId, b.graphId);
+    return declaredIndex.get(a.graphId)! - declaredIndex.get(b.graphId)!;
   });
 
   const anchors = computeSpiralSubgraphAnchors(sortedBuckets, subgraphGap);

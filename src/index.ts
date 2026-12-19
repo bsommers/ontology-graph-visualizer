@@ -28,6 +28,21 @@ export type {
 } from "./model/ontologyGraph";
 
 export {
+  DEFAULT_SEARCH_FILTER,
+  MAX_VISIBLE_SEARCH_MATCHES,
+  getMatchWindowStart,
+  stepMatchIndex,
+  extractDistinctPredicates,
+  filterSceneEntities,
+  isSearchFilterActive,
+} from "./model/searchFilter";
+export type {
+  SceneSearchFilter,
+  SceneSearchResult,
+  SearchJumpTarget,
+} from "./model/searchFilter";
+
+export {
   addNodeToKnowledgeGraph,
   addOrReplaceTierModule,
   composeStack,
@@ -36,6 +51,7 @@ export {
   linkStackNodes,
   makeUniqueId,
   removeTierModule,
+  reorderTierModule,
   slugifyId,
   swapFoundationModule,
   unlinkStackEdge,

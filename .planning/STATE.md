@@ -1,12 +1,20 @@
 ---
-gsd_state_version: '1.0'
-status: ready
+gsd_state_version: "1.0"
+milestone: v1.2
+milestone_name: Platform & UX Expansion (Planned)
+current_phase: 08
+current_phase_name: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
+status: "Phase 8 shipped — PR #6"
+stopped_at: Completed 08-05-PLAN.md
+last_updated: "2026-12-19T03:04:38.004Z"
+last_activity: 2026-12-18
+state_head: b6115d9c1ab57f29357b8ebdd38084f95487961c
 progress:
-  total_phases: 8
+  total_phases: 1
   completed_phases: 7
-  total_plans: 14
-  completed_plans: 11
-  percent: 79
+  total_plans: 5
+  completed_plans: 5
+  percent: 100
 ---
 
 # Project State
@@ -16,22 +24,33 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-13)
 
 **Core value:** Project all four ontological abstraction tiers in deterministic, inspectable 3D space without breaking formal tier provenance, GPU resource safety, or untrusted-input security bounds.
-**Current focus:** Phase 8 — Search/Filter, Module Reordering & Automated WebGL Smoke (`v1.2`)
+**Current focus:** Phase 08 — Search/Filter Bar, Module Reordering & Automated WebGL Smoke
 
 ## Current Position
 
-Phase: 8 of 8 (Search/Filter, Module Reordering & Automated WebGL Smoke)
-Plan: 0 of 3 in current phase
-Status: Ready to plan
-Last activity: 2026-12-13 — Completed GSD brownfield onboarding (`map-codebase` + `ingest-docs`)
+Phase: 08 (Search/Filter Bar, Module Reordering & Automated WebGL Smoke) — EXECUTING
+Plan: 3 of 3
+Status: Phase 8 shipped — PR #6
+Last activity: 2026-12-18
 
-Progress: [████████░░] 79%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
+
 - Total plans completed: 11 (v1.0 + v1.1)
 - Verification baseline: `bash scripts/verify.sh` → `PASS 23/23 17s`
+
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 08 P01 | 10min | 3 tasks | 11 files |
+| Phase 08 P02 | 3min | 3 tasks | 10 files |
+| Phase 08 P03 | 5min | 3 tasks | 8 files |
+| Phase 08 P04 | 25min | 3 tasks | 11 files |
+| Phase 08 P05 | 25min | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -40,6 +59,14 @@ Progress: [████████░░] 79%
 - `ADR 0001`: TypeScript `5.9.3` + Vite `8.3.8` + React `19.3.1` + `lumagrid 0.1.1` + Three.js `0.187.0`; `reagraph` & TanStack deferred; `spec/` server out of scope.
 - `ADR 0002`: Transactional `editorCommands`, 100-step `editorHistory`, `stack-1.0.0` lossless JSON, opt-in `ogv:` Turtle metadata, authorized `move-xz` plate drag.
 - `v1.1`: Offline `esbuild` `md-viewer.ts`, Vite Rolldown chunking (`three-core`, `three-engine`, `vendor-react`), BFO 2020 SaaS/DevSecOps stack (`127` nodes / `218` edges).
+- [Phase 08]: Search highlight replaces the selection neighbourhood highlight while a filter is active
+- [Phase 08]: Search state is session-only and reset on document or stack load and view reset
+- [Phase 08]: Layout follows declared module order; only node-only subgraphs are sorted by id
+- [Phase 08]: Module reorder is not gated by the upper-tier editor lock, matching module removal
+- [Phase 08]: The browser smoke is opt-in (verify.sh --browser); default and --quick runs stay Node-only
+- [Phase 08]: Playwright and Chromium come from existing installs; the smoke fails rather than download or skip
+- [Phase 08]: 08-04: only null in an optional stack-1.0.0 field is treated as absent; all other wrong types are refused at load; search matches runtime strings only
+- [Phase 08]: 08-05: active search match stored as kind:id key; stale predicate filter reset in applyStackUpdate; non-empty PLAYWRIGHT_MODULE_PATH must load with no fallback
 
 ### Pending Todos
 
@@ -51,6 +78,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-13 22:45
-Stopped at: Completed GSD onboarding (`.planning/codebase/*`, `PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`, `onboarding/SUMMARY.md`)
+Last session: 2026-12-17T02:03:25.911Z
+Stopped at: Completed 08-05-PLAN.md
 Resume file: None

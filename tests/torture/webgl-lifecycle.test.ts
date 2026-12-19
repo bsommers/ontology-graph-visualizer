@@ -1269,4 +1269,33 @@ describe("OntologySceneRenderer WebGL lifecycle & torture tests (TC-16)", () => 
     expect(renderer.getMetrics().activeGeometries).toBe(0);
     expect(renderer.getMetrics().activeMaterials).toBe(0);
   });
+
+  it("allocates no geometry or material while search highlights change (UX-01)", () => {
+    const harness = createMockBackendHarness();
+    const renderer = new OntologySceneRenderer({ backendFactory: harness.factory });
+    expect(renderer.mount({ container: createMockContainer() })).toBe(true);
+    const doc = buildHospitalitySampleDocument();
+    renderer.setDocument(doc);
+    const baseline = renderer.getMetrics();
+
+    const selection: SelectionState = {
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      visibleTiers: { 1: true, 2: true, 3: true, 4: true },
+      visibleGraphIds: "all",
+      orientation: "tier4-roots",
+    };
+    for (let i = 0; i < 40; i += 1) {
+      renderer.setSelection({
+        ...selection,
+        highlightedNodeIds: doc.nodes.slice(i % doc.nodes.length, (i % doc.nodes.length) + 5)
+          .map((node) => node.id),
+        highlightedEdgeIds: doc.edges.slice(0, i % 7).map((edge) => edge.id),
+      });
+      expect(renderer.getMetrics()).toEqual(baseline);
+    }
+    renderer.setSelection(selection);
+    expect(renderer.getMetrics()).toEqual(baseline);
+    renderer.dispose();
+  });
 });
