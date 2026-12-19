@@ -4,12 +4,11 @@ milestone: v1.2
 milestone_name: Platform & UX Expansion (Planned)
 current_phase: 08
 current_phase_name: Search/Filter Bar, Module Reordering & Automated WebGL Smoke
-status: verifying
+status: "Phase 8 shipped — PR #6"
 stopped_at: Completed 08-05-PLAN.md
-last_updated: "2026-12-17T02:03:25.930Z"
-last_activity: 2026-12-16
-last_activity_desc: Phase 08 execution started
-state_head: da760142400985fe0d1525a5cc733925c594560e
+last_updated: "2026-12-19T03:04:38.004Z"
+last_activity: 2026-12-18
+state_head: b6115d9c1ab57f29357b8ebdd38084f95487961c
 progress:
   total_phases: 1
   completed_phases: 7
@@ -31,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-13)
 
 Phase: 08 (Search/Filter Bar, Module Reordering & Automated WebGL Smoke) — EXECUTING
 Plan: 3 of 3
-Status: Phase complete — ready for verification
-Last activity: 2026-12-16 — Phase 08 execution started
+Status: Phase 8 shipped — PR #6
+Last activity: 2026-12-18
 
 Progress: [██████████] 100%
 
